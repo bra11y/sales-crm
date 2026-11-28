@@ -3,6 +3,7 @@ import { AddGrant, AnswerBank, type FoundGrantItem, GrantFinder, GrantTracker } 
 import { Page, PageHead, ViewTabs } from "@/components/workspace/parts";
 import { type Grant, type GrantAnswer, scoreGrant, sortGrants } from "@/lib/grants/grants";
 import { GRANT_SOURCE_NAMES } from "@/lib/grants/search";
+import { loadProfile } from "@/lib/jobs/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Grants · Sales CRM", robots: { index: false } };
@@ -31,6 +32,10 @@ export default async function GrantsPage({ searchParams }: { searchParams: Promi
     .map((l) => ({ ...l, ...scoreGrant(l, today) }))
     .sort((a, b) => Number(Boolean(a.hidden)) - Number(Boolean(b.hidden)) || b.score - a.score || (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"));
   const list = sortGrants((tracked ?? []) as Grant[]);
+  // The businesses you name: your own brand from Profile, and any you have typed before.
+  const { data: auth } = await supabase.auth.getUser();
+  const profile = auth.user ? await loadProfile(supabase, auth.user.id) : null;
+  const businesses = [...new Set([profile?.facts.person.brand ?? "", ...list.map((g) => g.business ?? ""), ...(answers ?? []).map((a) => (a.business as string | null) ?? "")].map((b) => b.trim()).filter(Boolean))];
   const views = [
     { href: "/grants", label: "Found for you", count: items.filter((i) => !i.hidden).length },
     { href: "/grants?view=tracking", label: "Tracking", count: list.length },
@@ -51,9 +56,9 @@ export default async function GrantsPage({ searchParams }: { searchParams: Promi
         </p>
       )}
       {view === "found" && <GrantFinder items={items} sources={GRANT_SOURCE_NAMES} now={now.toISOString()} lastFound={(leadRows ?? [])[0]?.created_at ?? null} />}
-      {view === "tracking" && <GrantTracker list={list} now={now.toISOString()} />}
-      {view === "answers" && <AnswerBank answers={(answers ?? []) as GrantAnswer[]} />}
-      {view === "add" && <AddGrant />}
+      {view === "tracking" && <GrantTracker list={list} now={now.toISOString()} businesses={businesses} />}
+      {view === "answers" && <AnswerBank answers={(answers ?? []) as GrantAnswer[]} businesses={businesses} />}
+      {view === "add" && <AddGrant businesses={businesses} />}
     </Page>
   );
 }

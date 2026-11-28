@@ -40,15 +40,20 @@ export function hydrateFacts(stored: StoredFacts): Facts {
   return { ...stored, tracks, work: stored.work ?? [], answers: stored.answers ?? [] };
 }
 
+// Skill groups any job has, so a new account is not handed the owner's tech headings.
+export const STARTER_GROUPS = ["Main skills", "Tools and software", "Working style"];
+
+// A new account keeps the field structure but nothing written for the owner: no headline,
+// no summary, and plain skill headings.
 export function blankFacts(seed: Facts): Facts {
   const tracks: Record<string, Track> = {};
-  for (const [id, t] of Object.entries(seed.tracks)) tracks[id] = { ...t, profile: "", hook: "", story: "" };
+  for (const [id, t] of Object.entries(seed.tracks)) tracks[id] = { ...t, title: "", profile: "", hook: "", story: "" };
   const person = Object.fromEntries(Object.keys(seed.person).map((k) => [k, ""]));
   return {
     ...seed,
     person,
     tracks,
-    skills: seed.skills.map((g) => ({ group: g.group, items: [] })),
+    skills: STARTER_GROUPS.map((group) => ({ group, items: [] })),
     proofs: {},
     jobs: [],
     projects: [],
@@ -58,6 +63,26 @@ export function blankFacts(seed: Facts): Facts {
     work: [],
     answers: seed.answers.map((a) => ({ ...a, answer: "" })),
   };
+}
+
+// What an account copied from the owner's template still carries, cleared; null when nothing.
+export function ownerLeftovers(stored: StoredFacts, seed: Facts): StoredFacts | null {
+  let changed = false;
+  const tracks = { ...stored.tracks };
+  for (const [id, t] of Object.entries(tracks)) {
+    const owners = seed.tracks[id]?.title;
+    if (owners && t.title === owners) {
+      tracks[id] = { ...t, title: "" };
+      changed = true;
+    }
+  }
+  const seedGroups = seed.skills.map((g) => g.group).join("|");
+  let skills = stored.skills;
+  if (skills.map((g) => g.group).join("|") === seedGroups && skills.every((g) => !g.items.length)) {
+    skills = STARTER_GROUPS.map((group) => ({ group, items: [] }));
+    changed = true;
+  }
+  return changed ? { ...stored, tracks, skills } : null;
 }
 
 const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);

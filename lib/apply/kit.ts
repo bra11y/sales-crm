@@ -2,14 +2,16 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SOURCES, type SourceId } from "@/lib/jobs/sources";
-import { prepare } from "./outbox";
+import { loadProfile } from "@/lib/jobs/profile";
+import { pickProof } from "./proof";
+import { defaultCvDoc, generalCvName, prepare } from "./outbox";
 import { jobKey } from "./page-key";
 import { proofBlock, proofLine } from "./proof";
 
 // What the Chrome extension needs to fill one application form.
 
 export type Kit = {
-  job: { id: string; title: string; company: string; applyUrl: string; matchedBy: "page" | "recent" | "chosen" };
+  job: { id: string; title: string; company: string; applyUrl: string; matchedBy: "page" | "chosen" | "general" };
   fields: Record<string, string>;
   answers: { question: string; words: string[]; answer: string }[];
   generated: Record<"why" | "proof" | "links" | "cover" | "hear" | "extra", string>;
@@ -44,14 +46,49 @@ async function findJob(db: SupabaseClient, userId: string, pageUrl: string, jobI
     const { data } = await db.from("job_posts").select("id").eq("user_id", userId).or(`apply_url.ilike.%${key}%,url.ilike.%${key}%`).limit(1).maybeSingle();
     if (data) return { id: data.id as string, matchedBy: "page" as const };
   }
-  // Otherwise: the last job you pressed Apply on in the CRM.
-  const { data } = await db.from("job_posts").select("id").eq("user_id", userId).not("draft", "is", null).order("draft->>at", { ascending: false }).limit(1).maybeSingle();
-  return data ? { id: data.id as string, matchedBy: "recent" as const } : null;
+  // A page that is not one of your jobs gets your general details, never another job's CV.
+  return null;
+}
+
+export const GENERAL = "general";
+
+// Your details, saved answers and general CV, with nothing written for one company.
+async function generalKit(db: SupabaseClient, userId: string): Promise<{ ok: true; kit: Kit } | { ok: false; error: string }> {
+  const profile = await loadProfile(db, userId);
+  if (!profile) return { ok: false, error: "Your Profile could not be loaded. Open the CRM and sign in again." };
+  const [{ data: account }, upload] = await Promise.all([db.from("mail_accounts").select("email").eq("user_id", userId).maybeSingle(), defaultCvDoc(db, userId)]);
+  const person = profile.facts.person;
+  const [first, ...rest] = (person.name ?? "").split(" ");
+  const [city, country] = (person.location ?? "").split(",").map((x) => x.trim());
+  const proof = pickProof("", profile.facts.work ?? [], [], 3);
+  const links = [...proof.filter((w) => w.url).map((w) => `${w.title}: ${w.url}`), person.portfolio && `Portfolio: ${person.portfolio}`, person.behance && `Behance: ${person.behance}`].filter(Boolean) as string[];
+  const best = proof[0];
+  return {
+    ok: true,
+    kit: {
+      job: { id: GENERAL, title: "Your general details", company: "", applyUrl: "", matchedBy: "general" },
+      fields: {
+        firstName: first ?? "", lastName: rest[rest.length - 1] ?? "", fullName: person.name ?? "", email: account?.email || person.email || "", phone: person.phone ?? "",
+        linkedin: person.linkedin ?? "", portfolio: person.portfolio ?? "", github: "", city: city ?? "", country: country ?? "", location: person.location ?? "",
+      },
+      answers: (profile.facts as { answers?: Kit["answers"] }).answers ?? [],
+      generated: {
+        why: "",
+        proof: best ? `${best.title}. ${best.what} ${best.result}${best.url ? ` You can see it here: ${best.url}` : ""}` : "",
+        links: links.join("\n"),
+        cover: "",
+        hear: "",
+        extra: proofBlock(proof, person.portfolio),
+      },
+      cvName: generalCvName(profile.facts, upload?.path),
+    },
+  };
 }
 
 export async function buildKit(db: SupabaseClient, userId: string, pageUrl: string, jobId?: string): Promise<{ ok: true; kit: Kit } | { ok: false; error: string }> {
+  if (jobId === GENERAL) return generalKit(db, userId);
   const found = await findJob(db, userId, pageUrl, jobId);
-  if (!found) return { ok: false, error: "No job found. In the CRM, open the job and press Apply first." };
+  if (!found) return jobId ? { ok: false, error: "That job is no longer in your CRM." } : generalKit(db, userId);
   const r = await prepare(db, userId, found.id);
   if (!r.ok) return r;
   const p = r.p;

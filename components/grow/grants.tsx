@@ -272,9 +272,9 @@ function GrantCard({ g, now, businesses }: { g: Grant; now: string; businesses: 
   );
 }
 
-export function GrantTracker({ list, now }: { list: Grant[]; now: string }) {
+export function GrantTracker({ list, now, businesses: yours = [] }: { list: Grant[]; now: string; businesses?: string[] }) {
   const id = useId();
-  const businesses = [...new Set(["Bihub Technology", "WashCare", ...list.map((g) => g.business).filter((b): b is string => Boolean(b))])];
+  const businesses = [...new Set([...yours, ...list.map((g) => g.business).filter((b): b is string => Boolean(b))])];
   const open = list.filter((g) => g.status !== "won" && g.status !== "lost").length;
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-3">
@@ -301,7 +301,7 @@ export function GrantTracker({ list, now }: { list: Grant[]; now: string }) {
   );
 }
 
-export function AddGrant() {
+export function AddGrant({ businesses = [] }: { businesses?: string[] }) {
   const id = useId();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -359,8 +359,9 @@ export function AddGrant() {
           </label>
           <input id={`${id}-business`} name="business" list={`${id}-bizlist`} maxLength={120} className={FIELD} />
           <datalist id={`${id}-bizlist`}>
-            <option value="Bihub Technology" />
-            <option value="WashCare" />
+            {businesses.map((b) => (
+              <option key={b} value={b} />
+            ))}
           </datalist>
         </div>
         <div className="flex flex-col gap-1.5">
@@ -398,7 +399,7 @@ export function AddGrant() {
   );
 }
 
-function AnswerCard({ a }: { a: GrantAnswer }) {
+function AnswerCard({ a, businesses }: { a: GrantAnswer; businesses: string[] }) {
   const id = useId();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -447,7 +448,7 @@ function AnswerCard({ a }: { a: GrantAnswer }) {
     <li className={CARD} aria-busy={pending}>
       {editing ? (
         <form onSubmit={save} className="flex flex-col gap-3">
-          <AnswerFields id={id} a={a} error={error} />
+          <AnswerFields id={id} a={a} error={error} businesses={businesses} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="md" aria-disabled={pending} className="h-11 rounded-xl px-4">
               Save answer
@@ -483,7 +484,7 @@ function AnswerCard({ a }: { a: GrantAnswer }) {
   );
 }
 
-function AnswerFields({ id, a, error }: { id: string; a?: GrantAnswer; error: string }) {
+function AnswerFields({ id, a, error, businesses }: { id: string; a?: GrantAnswer; error: string; businesses: string[] }) {
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -513,8 +514,9 @@ function AnswerFields({ id, a, error }: { id: string; a?: GrantAnswer; error: st
         </label>
         <input id={`${id}-b`} name="business" list={`${id}-bl`} maxLength={120} defaultValue={a?.business ?? ""} className={FIELD} />
         <datalist id={`${id}-bl`}>
-          <option value="Bihub Technology" />
-          <option value="WashCare" />
+          {businesses.map((b) => (
+            <option key={b} value={b} />
+          ))}
         </datalist>
       </div>
       {error && (
@@ -526,7 +528,7 @@ function AnswerFields({ id, a, error }: { id: string; a?: GrantAnswer; error: st
   );
 }
 
-export function AnswerBank({ answers }: { answers: GrantAnswer[] }) {
+export function AnswerBank({ answers, businesses = [] }: { answers: GrantAnswer[]; businesses?: string[] }) {
   const id = useId();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -577,7 +579,7 @@ export function AnswerBank({ answers }: { answers: GrantAnswer[] }) {
         ) : (
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {shown.map((a) => (
-              <AnswerCard key={a.id} a={a} />
+              <AnswerCard key={a.id} a={a} businesses={businesses} />
             ))}
           </ul>
         )}
@@ -587,7 +589,7 @@ export function AnswerBank({ answers }: { answers: GrantAnswer[] }) {
           Add an answer
         </h2>
         <form ref={formRef} onSubmit={add} aria-busy={pending} className="flex flex-col gap-4">
-          <AnswerFields id={id} error={error} />
+          <AnswerFields id={id} error={error} businesses={businesses} />
           <div className="flex flex-col gap-2">
             <Button type="submit" variant="primary" size="md" aria-disabled={pending} className="h-12 rounded-xl px-6 text-[15px] sm:self-start">
               {pending ? "Saving…" : "Add answer"}

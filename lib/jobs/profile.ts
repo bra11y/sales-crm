@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import SEED from "@/lib/apply/facts.js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { blankFacts, type Facts, hydrateFacts, type StoredFacts, storeFacts } from "./facts.ts";
+import { blankFacts, type Facts, hydrateFacts, ownerLeftovers, type StoredFacts, storeFacts } from "./facts.ts";
 import { cleanPreferences, DEFAULT_PREFERENCES, NEW_PERSON_PREFERENCES, type Preferences, titlesFromJobs } from "./preferences.ts";
 
 export type JobProfile = { userId: string; facts: Facts; stored: StoredFacts; preferences: Preferences; sourceState: Record<string, string>; updatedAt: string };
@@ -56,6 +56,19 @@ export async function loadProfile(db?: SupabaseClient, userId?: string): Promise
       const jobs = (row.facts.jobs ?? []).map((j) => ({ ...j, title: { ...Object.fromEntries(missing.map((t) => [t, j.title?.frontend ?? Object.values(j.title ?? {})[0] ?? ""])), ...j.title } }));
       row.facts = { ...row.facts, jobs, tracks: { ...row.facts.tracks, ...Object.fromEntries(missing.map((t) => [t, add[t]])) } };
       await client.from("job_profiles").update({ facts: row.facts }).eq("user_id", id);
+    }
+    // Accounts made from the owner's template drop what was written for the owner: field
+    // headlines like "(CPACC)" that would top their CV, and the owner's skill headings.
+    const leftover = ownerLeftovers(row.facts, base);
+    if (leftover && !(await isOwner())) {
+      row.facts = leftover;
+      await client.from("job_profiles").update({ facts: row.facts }).eq("user_id", id);
+    }
+    // Someone who chose their own job titles but kept the owner's search words gets none of them.
+    const kept = cleanPreferences(row.preferences);
+    if (kept.titles.length && JSON.stringify(kept.searches) === JSON.stringify(DEFAULT_PREFERENCES.searches) && !(await isOwner())) {
+      row.preferences = { ...kept, searches: [] };
+      await client.from("job_profiles").update({ preferences: row.preferences }).eq("user_id", id);
     }
     // Someone who started with the owner's tech search words gets their own, once: no tech words,
     // and job titles taken from the jobs in their own Profile.

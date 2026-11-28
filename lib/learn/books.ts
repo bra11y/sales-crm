@@ -48,9 +48,17 @@ export const FIELD_SEARCH: Record<Field, string> = {
 };
 
 // The job tracks in a Profile map onto the fields here.
-export function fieldsForTracks(tracks: string[]): Field[] {
+// With your own job titles, the fields come from those titles instead.
+const FROM_TITLE: [RegExp, Field][] = [
+  [/accessib|a11y|wcag/i, "accessibility"],
+  [/front[- ]?end|web (developer|dev)|react|javascript/i, "frontend"],
+  [/design|ux|ui\b|graphic|creative/i, "design"],
+  [/software|engineer|developer|\bit\b|network|data|\bai\b|\bml\b|devops|cloud|systems/i, "software"],
+];
+
+export function fieldsForTracks(tracks: string[], titles: string[] = []): Field[] {
   const map: Record<string, Field> = { accessibility: "accessibility", frontend: "frontend", design: "design", software: "software" };
-  const have = new Set(tracks.map((t) => map[t]).filter(Boolean));
+  const have = new Set(titles.length ? titles.flatMap((t) => FROM_TITLE.filter(([re]) => re.test(t)).map(([, f]) => f)) : tracks.map((t) => map[t]).filter(Boolean));
   return [...FIELDS.filter((f) => f !== "career" && have.has(f)), "career"];
 }
 

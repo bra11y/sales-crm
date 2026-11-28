@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const page = params.get("url") ?? "";
   const job = params.get("job") ?? undefined;
-  if (job && !/^[0-9a-f-]{36}$/i.test(job)) return Response.json({ error: "That job id is not valid." }, { status: 400 });
+  if (job && job !== "general" && !/^[0-9a-f-]{36}$/i.test(job)) return Response.json({ error: "That job id is not valid." }, { status: 400 });
   const r = await buildKit(admin, userId, page.slice(0, 2000), job);
   return r.ok ? Response.json(r.kit, { headers: { "cache-control": "no-store" } }) : Response.json({ error: r.error }, { status: 404 });
 }

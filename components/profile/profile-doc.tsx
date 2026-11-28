@@ -17,6 +17,7 @@ type Props = {
   sources: { id: string; name: string }[];
   mail: MailState;
   extension: ExtensionState;
+  defaultCv?: string | null;
   aiProvider: string;
   view?: "profile" | "settings";
   top?: React.ReactNode;
@@ -56,6 +57,7 @@ export default function ProfileDoc({
   sources,
   mail,
   extension,
+  defaultCv = null,
   aiProvider,
   view = "profile",
   top,
@@ -826,7 +828,7 @@ export default function ProfileDoc({
             title="Chrome extension"
             hint="Press Apply on a job here and it opens the job, finds the form on any careers site and fills it from this page. It never presses Submit."
           >
-            <ExtensionSection extension={extension} />
+            <ExtensionSection extension={extension} defaultCv={defaultCv} />
           </Section>
         </>
       )}

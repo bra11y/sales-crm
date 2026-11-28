@@ -13,6 +13,8 @@ const timers = new Map();
 const kitKey = (jobId) => `kit:${jobId}`;
 const cvKey = (jobId) => `cv:${jobId}`;
 const TIMEOUT_MS = 15000;
+// A page that is not one of your CRM jobs: your details and your general CV, nothing tailored.
+const GENERAL = "general";
 
 async function settings() {
   return (await chrome.storage.local.get("settings")).settings || null;
@@ -60,12 +62,13 @@ async function kitFor(jobId) {
 }
 
 // The CV is only needed when a form has a file box, so it is fetched then, once per job.
+// The general CV is fetched each time, so a CV you just uploaded to Documents is the one used.
 async function cvFor(jobId, kit) {
-  const saved = (await chrome.storage.session.get(cvKey(jobId)))[cvKey(jobId)];
+  const saved = jobId !== GENERAL && (await chrome.storage.session.get(cvKey(jobId)))[cvKey(jobId)];
   if (saved) return saved;
   const pdf = await (await api(`/api/ext/cv?job=${encodeURIComponent(jobId)}`)).arrayBuffer();
   const cv = { name: kit.cvName, base64: toBase64(pdf) };
-  await chrome.storage.session.set({ [cvKey(jobId)]: cv }).catch(() => {});
+  if (jobId !== GENERAL) await chrome.storage.session.set({ [cvKey(jobId)]: cv }).catch(() => {});
   return cv;
 }
 
@@ -87,6 +90,10 @@ async function panel(tabId, state) {
 }
 
 async function markApplied(tabId, run, auto) {
+  if (run.jobId === GENERAL) {
+    await setRun(tabId, { ...run, done: true });
+    return panel(tabId, { job: run.job, step: "success", tone: "good", message: "Done. This page is not a job in your CRM, so nothing was saved there. To track it, add the job in the CRM." });
+  }
   try {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     await api("/api/ext/applied", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ job: run.jobId, url: tab?.url || "", filled: run.filled, auto }) });
@@ -150,6 +157,7 @@ async function step(tabId, { force = false } = {}) {
       }
     }
     const runs = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: (k, c) => window.__salesCrmFill && window.__salesCrmFill(k, c), args: [kit, cv] });
+    const general = run.jobId === GENERAL ? ` This page is not one of your CRM jobs, so it used your general CV${cv ? ` (${cv.name})` : ""} and wrote no cover letter.` : "";
     const reports = runs.map((r) => r.result).filter(Boolean);
     const filled = reports.flatMap((r) => r.filled.map((f) => f.label));
     const resume = reports.some((r) => r.resume);
@@ -159,7 +167,7 @@ async function step(tabId, { force = false } = {}) {
       job: run.job,
       step: "filled",
       message: filled.length
-        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue). Check them, then press Submit or Next yourself.${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
+        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue). Check them, then press Submit or Next yourself.${general}${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
         : "This page is already filled. Check it, then press Submit or Next.",
       filled,
       check: [...new Set(reports.flatMap((r) => r.check))],
@@ -169,7 +177,7 @@ async function step(tabId, { force = false } = {}) {
 
   // A post that takes applications by email: read the address the page shows you, save it
   // to the job in the CRM, and send from there (with your CV, from your Gmail).
-  if (!run.emailSaved) {
+  if (!run.emailSaved && run.jobId !== GENERAL) {
     const [found] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: emailsOnPage }).catch(() => [{}]);
     const mail = found?.result;
     if (mail?.emails?.length) {
@@ -272,10 +280,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const s = await settings();
       if (!s) throw new Error("Not connected yet. Paste the code from your CRM Profile first.");
       const tab = await chrome.tabs.get(tabId);
-      const kit = await (await api(`/api/ext/kit?url=${encodeURIComponent(tab.url || "")}`)).json();
-      await chrome.storage.session.set({ [kitKey(kit.job.id)]: kit });
       const run = (await getRun(tabId)) || { hops: 0, filled: 0, cvSent: false, done: false };
-      await setRun(tabId, { ...run, jobId: kit.job.id, done: false, job: { title: kit.job.title, company: kit.job.company } });
+      // A tab the CRM's Apply button opened stays with that job, even after the site moves you on.
+      const ask = run.jobId && run.jobId !== GENERAL && !run.done ? `job=${encodeURIComponent(run.jobId)}` : `url=${encodeURIComponent(tab.url || "")}`;
+      const kit = await (await api(`/api/ext/kit?${ask}`)).json();
+      await chrome.storage.session.set({ [kitKey(kit.job.id)]: kit });
+      const same = run.jobId === kit.job.id;
+      await setRun(tabId, { ...run, jobId: kit.job.id, done: false, cvSent: same && run.cvSent, emailSaved: same && run.emailSaved, job: { title: kit.job.title, company: kit.job.company } });
       await step(tabId, { force: true });
     } else if (msg.type === "page-changed") {
       schedule(tabId, 300);

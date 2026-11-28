@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import Button from "@/components/_ui/button";
@@ -11,7 +12,7 @@ export type ExtensionState = { created_at: string; last_used_at: string | null }
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 // Connects the Chrome extension that fills application forms.
-export default function ExtensionSection({ extension }: { extension: ExtensionState }) {
+export default function ExtensionSection({ extension, defaultCv = null }: { extension: ExtensionState; defaultCv?: string | null }) {
   const id = useId();
   const router = useRouter();
   const [code, setCode] = useState("");
@@ -72,6 +73,24 @@ export default function ExtensionSection({ extension }: { extension: ExtensionSt
           On any application form, open the extension and press <strong>Fill this form</strong>. Read what it filled, then press Submit yourself.
         </li>
       </ol>
+
+      <div className="flex flex-col gap-1 rounded-xl bg-white/[0.04] px-4 py-3">
+        <h3 className="text-[15px] font-semibold">Your default CV</h3>
+        <p className="leading-normal">
+          A job you pressed Apply on gets a CV written for that job. Any other form gets{" "}
+          {defaultCv ? (
+            <>
+              your newest CV in Documents: <strong className="break-words">{defaultCv}</strong>.
+            </>
+          ) : (
+            "a plain CV made from your Profile, with nothing written for one company."
+          )}{" "}
+          It never writes a cover letter for a form that is not one of your jobs.
+        </p>
+        <Link href="/documents" className="text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center self-start rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2">
+          {defaultCv ? "Change it in Documents" : "Upload your own CV (PDF) in Documents"}
+        </Link>
+      </div>
 
       <p className="text-soft leading-normal">
         {extension

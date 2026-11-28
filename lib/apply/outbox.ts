@@ -21,7 +21,8 @@ import { cvPdf } from "@/lib/pdf/cv";
 import { classifyMail, companyDomains, EVENT_TITLE, isJobSender, matchJob, nextStatus, type Status, type TrackedJob } from "./track";
 import { aiProviders, type Why, writeWhy } from "./ai";
 import { type Humanized, humanizeLetter } from "./humanize";
-import { attachmentName, cleanRole, draftApplication, findReadCheck, followUps, type ReadCheck, unnamed, withEmail } from "./compose";
+import { attachmentName, cleanRole, draftApplication, findReadCheck, followUps, generalCvName, type ReadCheck, unnamed, withEmail } from "./compose";
+export { generalCvName };
 
 type Db = SupabaseClient;
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -267,6 +268,27 @@ export async function cvFor(db: Db, userId: string, jobId: string): Promise<{ na
   const facts = withEmail(profile.facts, account?.email);
   const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, job.draft?.why ?? "", job.draft?.manager ?? "");
   return { name: attachmentName(facts, job.company), pdf: await cvPdf(d.cv, `${facts.person.name} CV`) };
+}
+
+// For a page that is not a job in your CRM: the newest CV you uploaded to Documents as a PDF,
+// or, if there is none, a plain CV made from your Profile. Never one tailored to another job.
+export async function generalCv(db: Db, userId: string): Promise<{ name: string; pdf: Uint8Array; from: "documents" | "profile" } | null> {
+  const profile = await loadProfile(db, userId);
+  if (!profile) return null;
+  const upload = await defaultCvDoc(db, userId);
+  if (upload) {
+    const { data: file } = await db.storage.from("documents").download(upload.path);
+    if (file) return { name: generalCvName(profile.facts, upload.path), pdf: new Uint8Array(await file.arrayBuffer()), from: "documents" };
+  }
+  const { data: account } = await db.from("mail_accounts").select("email").eq("user_id", userId).maybeSingle();
+  const facts = withEmail(profile.facts, account?.email);
+  const d = draftApplication({ title: "", company: "", description: "" }, facts, "");
+  return { name: generalCvName(facts), pdf: await cvPdf(d.cv, `${facts.person.name} CV`), from: "profile" };
+}
+
+export async function defaultCvDoc(db: Db, userId: string): Promise<{ title: string; path: string } | null> {
+  const { data } = await db.from("documents").select("title, path").eq("user_id", userId).eq("kind", "cv").eq("mime", "application/pdf").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return data ?? null;
 }
 
 // ---------- CRM record ----------

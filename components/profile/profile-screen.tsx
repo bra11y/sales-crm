@@ -10,12 +10,13 @@ import { SOURCES } from "@/lib/jobs/sources";
 export default async function ProfileScreen({ view }: { view: "profile" | "settings" }) {
   const profile = await loadProfile();
   const supabase = await createSupabaseServerClient();
-  const [{ data: mail }, { data: ext }] = profile
+  const [{ data: mail }, { data: ext }, { data: cv }] = profile
     ? await Promise.all([
         supabase.from("mail_accounts").select("email, test_sent_at").eq("user_id", profile.userId).maybeSingle(),
         supabase.from("extension_tokens").select("created_at, last_used_at").eq("user_id", profile.userId).maybeSingle(),
+        supabase.from("documents").select("title").eq("user_id", profile.userId).eq("kind", "cv").eq("mime", "application/pdf").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ])
-    : [{ data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }];
   const sources = Object.entries(SOURCES).map(([id, s]) => ({ id, name: s.name }));
 
   return (
@@ -29,6 +30,7 @@ export default async function ProfileScreen({ view }: { view: "profile" | "setti
             sources={sources}
             mail={mail ?? null}
             extension={ext ?? null}
+            defaultCv={cv?.title ?? null}
             aiProvider={aiProvider()}
             view={view}
             top={view === "profile" ? <CvImport userId={profile.userId} steps={setupSteps(profile.stored)} /> : null}

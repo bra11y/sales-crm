@@ -181,6 +181,12 @@ export function followUps(facts: Facts, opts: { role: string; company: string; m
   return [unnamed(one.join("\n"), facts), unnamed(two.join("\n"), facts)];
 }
 
+// The general CV keeps the name you gave your own upload, or is just "Your-Name-CV.pdf".
+export function generalCvName(facts: Facts, path = ""): string {
+  const own = path.split("/").pop()?.replace(/^\d+-/, "") ?? "";
+  return /\.pdf$/i.test(own) ? own : `${(facts.person.name || "My").replace(/[^A-Za-z0-9]+/g, "-")}-CV.pdf`;
+}
+
 export function attachmentName(facts: Facts, company: string): string {
   return `${facts.person.name.replace(/[^A-Za-z0-9]+/g, "-")}-CV-${E.slug(company) || "application"}.pdf`;
 }
