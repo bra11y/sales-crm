@@ -13,7 +13,7 @@ export const X_LIMIT = 280;
 const UA = { "user-agent": "SalesCRM/1.0 (daily study post)" };
 
 export const POST_SYSTEM = [
-  "You write one post for X for a person in Lagos who works in digital accessibility and tech.",
+  "You write one post for X that anyone who works in tech could share: it teaches, it does not sell.",
   "Teach one idea from the topic in plain words. Link it to tech, accessibility or building for everyone only when the link is real; otherwise use everyday life. Never force a metaphor. No boasting, no 'I did' claims, no selling.",
   "If an idea is unproven or debated (string theory, the multiverse, AGI), say so plainly.",
   "Be accurate. Never claim more than the science or scholarship shows, and never invent a study or a number. If a link to tech is a stretch, use everyday life instead.",

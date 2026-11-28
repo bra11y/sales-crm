@@ -67,7 +67,7 @@ export async function draftOutreach(id: string, kind: PitchKind = "client"): Pro
   const profile = await loadProfile();
   if (!userId || !admin || !profile) return { ok: false, error: "Sign in again." };
   const person = profile.facts.person;
-  const mail = pitch(p.company, p.url, findings, { name: person.name ?? "", brand: person.brand, portfolio: person.portfolio, cpacc: person.cpacc }, p.contact_name ?? "", kind);
+  const mail = pitch(p.company, p.url, findings, { name: person.name ?? "", brand: person.brand, portfolio: person.portfolio, cpacc: person.cpacc, promise: person.promise, a11y: /screen reader|wcag|accessib/i.test(JSON.stringify(profile.facts.skills)) }, p.contact_name ?? "", kind);
   const login = await loadLogin(admin, userId, person.name);
   const text = `To: ${p.contact_email ?? ""}\nSubject: ${mail.subject}\n\n${mail.body}`;
   if (!login) return { ok: true, note: "Gmail is not connected, so here is the email to copy.", text };

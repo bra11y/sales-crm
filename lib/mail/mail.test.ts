@@ -268,3 +268,12 @@ test("messages never name past employers; the CV still does", () => {
   assert.match(d.body, /smile back at this decision/);
   assert.equal(unnamed("Hi,\n\nAt Lotus I test with NVDA. I also build in React.\n- Lotus Shopify components\n\nBest,", facts), "Hi,\n\nI also build in React.\n\nBest,");
 });
+
+test("a new account's letter has a plain offer, never the owner's own closing line", async () => {
+  const { blankFacts } = await import("../jobs/facts.ts");
+  const fresh = blankFacts(facts);
+  fresh.person.name = "Ada Obi";
+  const d = draftApplication(job, fresh, rulesWhy(job, ["React"]));
+  assert.doesNotMatch(d.cover + d.body, /smile back|Unconventional|Lotus|Bryan/);
+  assert.match(d.body, /give me one small task from your backlog and judge me by the result\./);
+});

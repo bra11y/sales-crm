@@ -4,7 +4,10 @@
 
 import type { Finding } from "./check.ts";
 
-export type Person = { name: string; brand?: string; portfolio?: string; cpacc?: string };
+export type Person = { name: string; brand?: string; portfolio?: string; cpacc?: string; promise?: string; a11y?: boolean };
+
+// The last sentence of your closing line, like "I promise you'll smile back at this decision."
+const lastSentence = (s = "") => (s.trim().match(/[^.!?]+[.!?]+\s*$/)?.[0] ?? "").trim();
 export type PitchKind = "client" | "job";
 
 const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -42,14 +45,16 @@ export function pitch(company: string, site: string, findings: Finding[], me: Pe
   const { line, short } = plainly(top);
   const hello = contactName ? `Hi ${contactName.split(/\s+/)[0]},` : `Hi ${company} team,`;
   const more = rest.length ? ` I found ${rest.length} other ${s(rest.length, "issue", "issues")} too.` : "";
+  const how = me.a11y ? "I test websites with a keyboard and a screen reader, then fix the code" : "I find and fix problems like this in the code";
   const who =
     kind === "job"
-      ? "That's my work. I'm a frontend developer: I test websites with a keyboard and a screen reader, then fix the code. I started self-taught, and I now do this on live client sites."
-      : `That's my work. I test websites with a keyboard and a screen reader, then fix the code${me.brand ? `, through ${me.brand}` : ""}.`;
+      ? `That's the work I do. ${how}.`
+      : `That's my work. ${how}${me.brand ? `, through ${me.brand}` : ""}.`;
+  const close = lastSentence(me.promise);
   const ask =
     kind === "job"
-      ? "Unconventional as it may seem, let me fix this one issue as a small paid task. If you like the result, let's talk about a role on your team. I promise you'll smile back at this decision."
-      : "Unconventional as it may seem, let me fix this one first, at a budget that works for you. I promise you'll smile back at this decision.";
+      ? `${me.promise ? "Unconventional as it may seem, let" : "Let"} me fix this one issue as a small paid task. If you like the result, let's talk about a role on your team.${close ? ` ${close}` : ""}`
+      : `${me.promise ? "Unconventional as it may seem, let" : "Let"} me fix this one first, at a budget that works for you.${close ? ` ${close}` : ""}`;
   const body = [
     hello,
     "",

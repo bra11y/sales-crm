@@ -35,6 +35,12 @@ const PERSON: { key: string; label: string; type?: string; autoComplete?: string
   { key: "cpacc", label: "Your main certificate", hint: "One certificate with its number, shown under your name in letters. Optional.", more: true },
   { key: "behance", label: "Design portfolio (Behance)", type: "url", hint: "Only for designers: a link to Behance or Dribbble. Leave empty otherwise.", more: true },
   { key: "business", label: "Your registered business", hint: "If you run a business, its name and number. Optional.", more: true },
+  {
+    key: "promise",
+    label: "Your closing line",
+    hint: "The offer and promise that end your letters and pitches, in your own words. Like: Give me one small task and judge me by the result. Optional.",
+    more: true,
+  },
 ];
 
 const time = (iso: string) =>

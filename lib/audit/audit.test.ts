@@ -27,7 +27,7 @@ test("a clean page scores 100 with nothing to report", () => {
 });
 
 test("the pitch opens with the clearest problem, asks for one small fix, and lets them opt out", () => {
-  const { subject, body } = pitch("Acme", "https://www.acme.com/shop", auditHtml(BAD).findings, { name: "Bryan", brand: "Bihub Technology", portfolio: "https://p.dev" }, "Ada Obi");
+  const { subject, body } = pitch("Acme", "https://www.acme.com/shop", auditHtml(BAD).findings, { name: "Bryan", brand: "Bihub Technology", portfolio: "https://p.dev", a11y: true, promise: "I work hard. I promise you'll smile back at this decision." }, "Ada Obi");
   assert.equal(subject, "acme.com: 2 images a screen reader can't describe");
   assert.match(body, /^Hi Ada,/);
   assert.match(body, /I looked at the code of acme\.com's home page\. 2 images have no alt text/);
@@ -42,6 +42,9 @@ test("the pitch opens with the clearest problem, asks for one small fix, and let
   assert.doesNotMatch(job.body, /other issue/);
   assert.match(job.body, /small paid task\. If you like the result, let's talk about a role on your team/);
   assert.match(job.body, /^Hi Acme team,/);
+  // Someone else: no accessibility claims and no one else's promise.
+  assert.match(job.body, /That's the work I do\. I find and fix problems like this in the code\./);
+  assert.doesNotMatch(job.body, /screen reader, then|smile back|Unconventional/);
 });
 
 test("only public https sites can be checked", async () => {

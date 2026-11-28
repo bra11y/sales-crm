@@ -41,6 +41,11 @@ export async function loadProfile(db?: SupabaseClient, userId?: string): Promise
       row.facts = { ...row.facts, work: row.facts.work ?? (owner ? base.work : []), answers: row.facts.answers ?? (owner ? base.answers : blankFacts(base).answers) };
       await client.from("job_profiles").update({ facts: row.facts }).eq("user_id", id);
     }
+    // Your closing line came later: the owner gets the seed's, everyone else starts empty.
+    if (row.facts.person && row.facts.person.promise === undefined) {
+      row.facts = { ...row.facts, person: { ...row.facts.person, promise: (await isOwner()) ? (base.person.promise ?? "") : "" } };
+      await client.from("job_profiles").update({ facts: row.facts }).eq("user_id", id);
+    }
     // Fields added later (like Software and IT) are added to saved profiles once. Your own
     // edits to the other fields are kept. Only the owner gets the written summary.
     const missing = Object.keys(base.tracks).filter((t) => !row.facts.tracks?.[t]);

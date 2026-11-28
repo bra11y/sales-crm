@@ -13,6 +13,11 @@ export function gigMatch(gig: Pick<Gig, "title" | "text">, facts: Facts): string
   return [...new Set(a.matched.filter((m) => m.group !== "Working style").map((m) => m.label))];
 }
 
+const closing = (s = "") => {
+  const last = (s.trim().match(/[^.!?]+[.!?]+\s*$/)?.[0] ?? "").trim();
+  return last ? ` ${last}` : "";
+};
+
 export function gigReply(gig: Gig, facts: Facts): { subject: string; body: string } {
   const skills = gigMatch(gig, facts);
   const p = facts.person;
@@ -26,7 +31,7 @@ export function gigReply(gig: Gig, facts: Facts): { subject: string; body: strin
     "",
     `I saw your post on ${gig.source === "hn" ? "Hacker News" : "Mastodon"}${what ? ` about ${what}` : ""}. ${skills.length ? `It asks for ${skills.slice(0, 3).join(", ")}. That is my work.` : "It sounds like work I can help with."}`,
     "",
-    "Unconventional as it may seem, let me start with one small piece of it, at a budget that works for you. Tell me the scope and when you need it, and I'll send a short plan within a day. I promise you'll smile back at this decision.",
+    `${p.promise ? "Unconventional as it may seem, let" : "Let"} me start with one small piece of it, at a budget that works for you. Tell me the scope and when you need it, and I'll send a short plan within a day.${closing(p.promise)}`,
     "",
     ...(p.portfolio ? [`My work: ${p.portfolio}`, ""] : []),
     "Best regards,",

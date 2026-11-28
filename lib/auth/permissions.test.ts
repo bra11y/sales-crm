@@ -27,3 +27,14 @@ test("seekers land on Jobs, the CRM roles on Companies; bad values become seeker
   assert.equal(asRole("admin"), "seeker");
   assert.equal(asRole("owner"), "owner");
 });
+
+test("every page in the sidebar opens for the people it is shown to", async () => {
+  const { readdirSync } = await import("node:fs");
+  const pages = readdirSync(new URL("../../app/(crm)", import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `/${d.name}`);
+  const ownerOnly = ["/overview", "/payments", "/subscriptions", "/integrations", "/team"];
+  const salesOnly = ["/deals", "/forecast", "/activity", "/contacts"];
+  for (const page of pages) {
+    if (ownerOnly.includes(page) || salesOnly.includes(page)) continue;
+    assert.ok(allowed("seeker", page), `${page} is shut to people who sign up to find jobs`);
+  }
+});
