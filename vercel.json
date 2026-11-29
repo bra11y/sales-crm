@@ -1,13 +1,37 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/jobs/cron", "schedule": "0 6 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 9 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 12 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 15 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 18 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 21 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 0 * * *" },
-    { "path": "/api/jobs/tick", "schedule": "0 3 * * *" }
+    {
+      "path": "/api/jobs/cron",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=9",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=12",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=15",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=18",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=21",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=0",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/jobs/tick?at=3",
+      "schedule": "0 3 * * *"
+    }
   ]
 }
