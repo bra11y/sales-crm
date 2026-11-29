@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { tick } from "@/lib/apply/outbox";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-// Runs every hour from GitHub Actions: checks replies, sends due applications and follow-ups.
+// Runs several times a day from Vercel (and hourly from GitHub when it works): checks replies, sends due applications and follow-ups.
 // Safe to run twice: a sent row is never picked up again.
 export const maxDuration = 300;
 

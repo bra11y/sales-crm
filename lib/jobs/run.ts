@@ -62,11 +62,18 @@ export function toRow(p: JobPost, f: Fit, userId: string, now = new Date()) {
 }
 
 export function toRows(posts: JobPost[], facts: Facts, prefs: Preferences, userId: string, now = new Date()) {
+  const seen = new Set<string>();
   return dedupe(posts)
     .map((p) => ({ p, f: scoreJob(p, facts, prefs, now) }))
     .filter(({ f }) => f.hidden !== "Outside your fields")
     .map(({ p, f }) => toRow(p, f, userId, now))
-    .filter((r) => r.url.startsWith("https://") && r.apply_url.startsWith("https://"));
+    .filter((r) => r.url.startsWith("https://") && r.apply_url.startsWith("https://"))
+    .filter((r) => {
+      const k = `${r.source}|${r.external_id}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
 }
 
 // For boards whose feed is a summary: read the full page of each recent job in your fields.

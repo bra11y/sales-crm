@@ -6,6 +6,7 @@ import E from "../apply/engine.js";
 import { blankFacts, hydrateFacts, storeFacts, type Facts } from "./facts.ts";
 import { dedupe, eligibility, scoreJob } from "./fit.ts";
 import { cleanPreferences, DEFAULT_PREFERENCES } from "./preferences.ts";
+import { toRows } from "./run.ts";
 import { type JobPost, SOURCE_IDS, SOURCES } from "./sources.ts";
 import { htmlToText, monthlyUsd, parsePay, payLabel } from "./text.ts";
 
@@ -435,4 +436,9 @@ test("someone new gets job titles from their own past jobs, and none of the owne
   assert.deepEqual(titlesFromJobs([{ title: { general: "Senior Virtual Assistant (Remote)" } }, { title: { frontend: "Customer Support Agent" } }, { title: { general: "virtual assistant" } }]), ["Virtual Assistant", "Customer Support Agent"]);
   assert.deepEqual(searchWords(NEW_PERSON_PREFERENCES), []);
   assert.equal(NEW_PERSON_PREFERENCES.bigCompanies, false);
+});
+
+test("two different jobs with the same board ID are saved once, so the save is not rejected", () => {
+  const rows = toRows([post({ externalId: "7", title: "Frontend Developer" }), post({ externalId: "7", title: "React Engineer", company: "Other Co" })], facts, DEFAULT_PREFERENCES, "u1", now);
+  assert.equal(rows.filter((r) => r.source === "remotive" && r.external_id === "7").length, 1);
 });

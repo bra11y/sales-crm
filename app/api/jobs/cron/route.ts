@@ -31,22 +31,23 @@ export async function GET(request: Request) {
   const study = await prepareStudy(admin as unknown as Parameters<typeof prepareStudy>[0], aiProviders(process.env, request.headers.get("x-vercel-oidc-token")), dayKey()).catch((e) => ({ error: e instanceof Error ? e.message : "failed" }));
   const post = await preparePost(admin as unknown as Parameters<typeof preparePost>[0], aiProviders(process.env, request.headers.get("x-vercel-oidc-token")), dayKey(), topicsFor(dayKey())[0]).catch((e) => ({ error: e instanceof Error ? e.message : "failed" }));
   const { data: users } = await admin.from("job_profiles").select("user_id");
-  const results = [];
-  for (const { user_id } of users ?? []) {
-    const r = await searchJobs(admin, user_id, "schedule");
-    // Scholarships are searched in the same daily run, so they arrive like jobs do.
-    const s = await searchScholarships(admin, user_id, "schedule");
-    const g = await searchGrants(admin, user_id);
-    const c = await searchConferences(admin, user_id);
-    results.push({
-      jobs: r.ok ? { added: r.added, kept: r.kept, errors: r.errors } : { error: r.error },
-      scholarships: s.ok ? { added: s.added, errors: s.errors } : { error: s.error },
-      grants: g.ok ? { added: g.added, errors: g.errors } : { error: g.error },
-      conferences: c.ok ? { added: c.added, errors: c.errors } : { error: c.error },
-    });
-  }
-  // The daily run also sends and checks replies, in case the hourly GitHub tick is not set up.
-  const mail = await tick(admin, Date.now() + 120_000);
+  // Sends and replies first, so a slow search can never stop the day's emails going out.
+  const mail = await tick(admin, Date.now() + 60_000);
+  // Every account searches at the same time, so the last one is not cut off by the time limit.
+  const results = await Promise.all(
+    (users ?? []).map(async ({ user_id }) => {
+      const r = await searchJobs(admin, user_id, "schedule").catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      const s = await searchScholarships(admin, user_id, "schedule").catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      const g = await searchGrants(admin, user_id).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      const c = await searchConferences(admin, user_id).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      return {
+        jobs: r.ok ? { added: r.added, kept: r.kept, errors: r.errors } : { error: r.error },
+        scholarships: s.ok ? { added: s.added, errors: s.errors } : { error: s.error },
+        grants: g.ok ? { added: g.added, errors: g.errors } : { error: g.error },
+        conferences: c.ok ? { added: c.added, errors: c.errors } : { error: c.error },
+      };
+    }),
+  );
   // After the night's searches and sends: one email to each person listing what needs them.
   const digests = [];
   for (const { user_id } of users ?? []) digests.push(await sendDigest(admin, user_id, new Date()));

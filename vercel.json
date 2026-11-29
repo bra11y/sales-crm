@@ -1,4 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/jobs/cron", "schedule": "0 6 * * *" }]
+  "crons": [
+    { "path": "/api/jobs/cron", "schedule": "0 6 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 9 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 12 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 15 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 18 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 21 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 0 * * *" },
+    { "path": "/api/jobs/tick", "schedule": "0 3 * * *" }
+  ]
 }
