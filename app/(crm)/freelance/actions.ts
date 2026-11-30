@@ -56,18 +56,18 @@ export async function checkSite(input: { company: string; url: string; contactNa
 
 // Writes the cold email into your Gmail Drafts. Without Gmail, you get the text to copy.
 export async function draftOutreach(id: string, kind: PitchKind = "client"): Promise<Result> {
-  if (kind !== "client" && kind !== "job") return { ok: false, error: "Pick freelance work or a job." };
+  if (kind !== "client" && kind !== "job" && kind !== "support") return { ok: false, error: "Pick freelance work, an offer of help or a job." };
   const supabase = await createSupabaseServerClient();
   const { data: p } = await supabase.from("audit_prospects").select("company, url, contact_name, contact_email, findings").eq("id", id).maybeSingle();
   if (!p) return { ok: false, error: "That company was not found. Reload the page." };
   const findings = (p.findings ?? []) as Finding[];
-  if (!findings.length) return { ok: false, error: "The quick check found nothing to mention, so there is no email to write." };
+  if (!findings.length && kind !== "support") return { ok: false, error: "The quick check found nothing to mention, so there is no email to write. Offer to help still works." };
   const userId = await currentUserId();
   const admin = createSupabaseAdminClient();
   const profile = await loadProfile();
   if (!userId || !admin || !profile) return { ok: false, error: "Sign in again." };
   const person = profile.facts.person;
-  const mail = pitch(p.company, p.url, findings, { name: person.name ?? "", brand: person.brand, portfolio: person.portfolio, cpacc: person.cpacc, promise: person.promise, a11y: /screen reader|wcag|accessib/i.test(JSON.stringify(profile.facts.skills)) }, p.contact_name ?? "", kind);
+  const mail = pitch(p.company, p.url, findings, { name: person.name ?? "", brand: person.brand, portfolio: person.portfolio, cpacc: person.cpacc, promise: person.promise, a11y: /screen reader|wcag|accessib/i.test(JSON.stringify(profile.facts.skills)), ...builds(JSON.stringify(profile.facts)) }, p.contact_name ?? "", kind);
   const login = await loadLogin(admin, userId, person.name);
   const text = `To: ${p.contact_email ?? ""}\nSubject: ${mail.subject}\n\n${mail.body}`;
   if (!login) return { ok: true, note: "Gmail is not connected, so here is the email to copy.", text };
@@ -142,4 +142,10 @@ export async function setGigStatus(gig: { id: string; url: string; title: string
   if (error) return { ok: false, error: "That change was not saved." };
   revalidatePath("/freelance");
   return { ok: true };
+}
+
+// The platforms you build in, read from your own Profile, so the email only claims what you do.
+function builds(text: string) {
+  const all: [RegExp, string][] = [[/wordpress/i, "WordPress"], [/shopify/i, "Shopify"], [/react|next\.?js|custom/i, "custom builds"]];
+  return { figma: /figma/i.test(text), builds: all.filter(([re]) => re.test(text)).map(([, name]) => name) };
 }

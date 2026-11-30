@@ -7,6 +7,7 @@ import { saveProfile, writeSummary } from "@/app/(crm)/profile/actions";
 import type { StoredFacts } from "@/lib/jobs/facts";
 import { type Preferences, WIDE_SEARCHES } from "@/lib/jobs/preferences";
 import ExtensionSection, { type ExtensionState } from "./extension-section";
+import AlertInboxes, { type AlertInbox } from "./alert-inboxes";
 import MailSection, { type MailState } from "./mail-section";
 import { Chips, FIELD, Lines, Property, Section, TextBlock } from "./editors";
 
@@ -16,6 +17,7 @@ type Props = {
   updatedAt: string;
   sources: { id: string; name: string }[];
   mail: MailState;
+  inboxes: AlertInbox[];
   extension: ExtensionState;
   defaultCv?: string | null;
   aiProvider: string;
@@ -56,6 +58,7 @@ export default function ProfileDoc({
   updatedAt,
   sources,
   mail,
+  inboxes,
   extension,
   defaultCv = null,
   aiProvider,
@@ -188,6 +191,7 @@ export default function ProfileDoc({
             hint="Applications send from your own Gmail, at most 40 a day, inside the employer's work hours. Two follow-ups go 5 days apart, and stop when they reply."
           >
             <MailSection mail={mail} suggested={facts.person.email ?? ""} />
+            <AlertInboxes inboxes={inboxes} main={mail?.email ?? null} />
             <div className="border-line-strong flex flex-col gap-2 border-t pt-3">
               <label className="flex min-h-11 items-center gap-2 text-[14px]">
                 <input

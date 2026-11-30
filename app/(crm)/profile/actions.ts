@@ -13,6 +13,7 @@ import { backedBy, cvPrompt, mergeCv, readCv } from "@/lib/jobs/cv-import";
 import { askJson, learnProviders } from "@/lib/learn/ai";
 import { bookText } from "@/lib/learn/read-book";
 import { htmlToText } from "@/lib/jobs/text";
+import { connectAlertInbox, removeAlertInbox } from "@/lib/mail/alert-inboxes";
 
 export async function saveProfile(input: { facts: StoredFacts; preferences: Preferences }): Promise<{ ok: true; savedAt: string } | { ok: false; error: string }> {
   if (JSON.stringify(input ?? {}).length > 300_000) return { ok: false, error: "Your profile is too long to save. Shorten some sections." };
@@ -58,6 +59,19 @@ export async function disconnectMail(): Promise<{ ok: true } | { ok: false; erro
   await s.admin.from("applications_outbox").update({ status: "cancelled", error: "Gmail was disconnected." }).eq("user_id", s.userId).eq("status", "queued");
   const { error } = await s.admin.from("mail_accounts").delete().eq("user_id", s.userId);
   return error ? { ok: false, error: "Gmail could not be disconnected. Try again." } : { ok: true };
+}
+
+export async function addAlertInbox(email: string, password: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const s = await mailUser();
+  if (!s) return { ok: false, error: "Sign in again." };
+  return connectAlertInbox(s.admin, s.userId, String(email ?? "").slice(0, 200), String(password ?? "").slice(0, 100));
+}
+
+export async function dropAlertInbox(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const s = await mailUser();
+  if (!s) return { ok: false, error: "Sign in again." };
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return { ok: false, error: "That inbox was not found." };
+  return removeAlertInbox(s.admin, s.userId, id);
 }
 
 export async function makeExtensionCode(): Promise<{ ok: true; code: string } | { ok: false; error: string }> {

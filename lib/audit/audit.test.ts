@@ -53,3 +53,18 @@ test("only public https sites can be checked", async () => {
   assert.equal(siteUrl("http://acme.com")?.protocol, "https:");
   for (const bad of ["localhost:3000", "http://127.0.0.1", "https://10.0.0.5", "https://user:pw@acme.com", "intranet", "https://[::1]/"]) assert.equal(siteUrl(bad), null, bad);
 });
+
+test("the offer-of-help email names barriers, never their own site's problems, and has no sales lines", () => {
+  const findings = auditHtml('<html><body><img src="a.png"><button></button></body></html>').findings;
+  const me = { name: "Bryan Onyenghan", portfolio: "https://bryanonyen.vercel.app", promise: "I promise you'll smile back at this decision.", a11y: true, figma: true, builds: ["WordPress", "Shopify", "custom builds"] };
+  const m = pitch("BIT", "https://blindit.org", findings, me, "", "support");
+  assert.equal(m.subject, "Supporting BIT's work on accessibility");
+  assert.match(m.body, /^Dear Team,/);
+  assert.match(m.body, /Many people with disabilities face barriers on the web/);
+  assert.match(m.body, /from Figma in WordPress, Shopify or custom builds/);
+  assert.match(m.body, /small website task/);
+  assert.doesNotMatch(m.body, /blindit\.org|budget|Unconventional|smile|I looked at/);
+  const plain = pitch("Acme", "https://acme.com", [], { name: "Ada" }, "Jo Smith", "support");
+  assert.match(plain.body, /^Dear Jo,/);
+  assert.doesNotMatch(plain.body, /screen readers and keyboard/);
+});

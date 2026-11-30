@@ -67,6 +67,15 @@
     return (kit.answers || []).find((a) => !a.answer && (a.words || []).some((w) => q.includes(w.toLowerCase()))) || null;
   }
 
+  // A box that asks something worth writing, not a name or a number. Questions about pay,
+  // visas, the law or who you are always stay for you. Same rule as lib/apply/answers.ts.
+  const SENSITIVE = /salary|compensation|\bpay\b|rate|expected|visa|sponsor|authori[sz]ed|right to work|work permit|citizen|nationality|gender|sex\b|race|ethnic|veteran|disabilit|criminal|convict|\bage\b|birth|pronoun|religio|notice period|start date|availab|reference|password|social security|ssn|national id|passport|bank|relocat|clearance|consent|agree|signature|legal name|how did you hear/i;
+  function isOpenQuestion(label) {
+    const l = (label || "").trim();
+    if (l.length < 12 || SENSITIVE.test(l)) return false;
+    return /\?|\b(why|what|how|describe|tell us|tell me|explain|share|example|experience with|interest|motivat|proud|approach|anything else|additional information|cover letter)\b/i.test(l);
+  }
+
   function isResumeInput(text, accept) {
     const t = (text || "").toLowerCase();
     if (/cover/.test(t)) return false;
@@ -98,7 +107,7 @@
     return /apply|application/.test(href || "") && /apply/.test(t) ? 1 : 0;
   }
 
-  const API = { classify, answerFor, missingAnswer, isResumeInput, pickResume, isSuccess, applyScore };
+  const API = { classify, answerFor, missingAnswer, isOpenQuestion, isResumeInput, pickResume, isSuccess, applyScore };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.SalesCrmMatch = API;
 })(this);

@@ -111,6 +111,34 @@ export function subjectLine(role: string, company: string, name: string, first: 
   return lines[n % lines.length];
 }
 
+// Letter formats are tested against each other: each new application gets the format with the
+// fewest sends so far, among those the post has enough in it for. Replies are counted per format.
+export const TESTED_SHAPES = ["note", "short", "classic", "match", "problem"] as const;
+export type ShapeCount = Record<string, { sent: number; replies: number; positive: number }>;
+const REPLIED = ["replied", "interview", "offer", "rejected"];
+const POSITIVE = ["replied", "interview", "offer"];
+const SENT = ["applied", "no_reply", ...REPLIED];
+
+export function countShapes(rows: { status: string; shape: string | null }[]): ShapeCount {
+  const out: ShapeCount = {};
+  for (const s of TESTED_SHAPES) out[s] = { sent: 0, replies: 0, positive: 0 };
+  for (const r of rows) {
+    // Only letters sent since formats were tested count, so the comparison stays fair.
+    const k = r.shape ?? "";
+    if (!out[k] || !SENT.includes(r.status)) continue;
+    out[k].sent++;
+    if (REPLIED.includes(r.status)) out[k].replies++;
+    if (POSITIVE.includes(r.status)) out[k].positive++;
+  }
+  return out;
+}
+
+export function nextShape(job: JobForDraft, facts: Facts, counts: ShapeCount): string {
+  const a = E.analyze(`${job.title}\n\n${job.description}`, facts) as unknown as Analysis;
+  const fits = (E.shapeFits(a) as string[]).filter((s) => counts[s]);
+  return fits.sort((x, y) => counts[x].sent - counts[y].sent || TESTED_SHAPES.indexOf(x as never) - TESTED_SHAPES.indexOf(y as never))[0] ?? "note";
+}
+
 export function draftApplication(job: JobForDraft, facts: Facts, why: string, manager = "", opts: { shape?: string; seed?: number } = {}): Draft {
   // The company's own name is not a skill the post asks for ("About Paystack" is not a
   // request for Paystack experience), so it is hidden while the post is matched.

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import LetterTest from "@/components/jobs/letter-test";
 import OutboxView, { type OutItem, type ReplyItem } from "@/components/jobs/outbox-view";
+import { shapeCounts } from "@/lib/apply/outbox";
 import { currentUserId } from "@/lib/jobs/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -8,7 +10,7 @@ export const metadata: Metadata = { title: "Outbox · Sales CRM", robots: { inde
 export default async function OutboxPage() {
   const supabase = await createSupabaseServerClient();
   const userId = await currentUserId();
-  const [out, replies, account] = await Promise.all([
+  const [out, replies, account, counts] = await Promise.all([
     supabase
       .from("applications_outbox")
       .select("id, job_id, parent_id, kind, to_email, subject, body, status, send_after, sent_at, error, ai_note, auto, job_posts(title, company)")
@@ -23,6 +25,7 @@ export default async function OutboxPage() {
       .order("received_at", { ascending: false })
       .limit(200),
     supabase.from("mail_accounts").select("email, last_checked_at").eq("user_id", userId).maybeSingle(),
+    userId ? shapeCounts(supabase as never, userId) : null,
   ]);
 
   return (
@@ -35,6 +38,7 @@ export default async function OutboxPage() {
           <span aria-hidden>‹ </span>Applications
         </a>
         <OutboxView items={(out.data ?? []) as unknown as OutItem[]} replies={(replies.data ?? []) as ReplyItem[]} account={account.data ?? null} loadError={Boolean(out.error || replies.error)} />
+        {counts && <LetterTest counts={counts} />}
       </div>
     </div>
   );

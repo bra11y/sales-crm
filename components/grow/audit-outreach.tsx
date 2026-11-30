@@ -173,7 +173,7 @@ function Card({ p }: { p: Prospect }) {
   const [sure, setSure] = useState(false);
   const [pending, start] = useTransition();
 
-  function draft(kind: "client" | "job") {
+  function draft(kind: "client" | "job" | "support") {
     if (pending) return;
     start(async () => {
       setMsg("Writing the email…");
@@ -237,6 +237,9 @@ function Card({ p }: { p: Prospect }) {
             ))}
           </select>
         </div>
+        <Button type="button" variant="secondary" size="md" className="h-11 rounded-xl px-4" aria-disabled={pending} onClick={() => draft("support")}>
+          Offer to help<span className="sr-only"> {p.company}</span>
+        </Button>
         {p.findings.length > 0 && (
           <>
             <Button type="button" variant="secondary" size="md" className="h-11 rounded-xl px-4" aria-disabled={pending} onClick={() => draft("client")}>

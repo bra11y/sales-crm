@@ -4,11 +4,11 @@
 
 import type { Finding } from "./check.ts";
 
-export type Person = { name: string; brand?: string; portfolio?: string; cpacc?: string; promise?: string; a11y?: boolean };
+export type Person = { name: string; brand?: string; portfolio?: string; cpacc?: string; promise?: string; a11y?: boolean; figma?: boolean; builds?: string[] };
 
 // The last sentence of your closing line, like "I promise you'll smile back at this decision."
 const lastSentence = (s = "") => (s.trim().match(/[^.!?]+[.!?]+\s*$/)?.[0] ?? "").trim();
-export type PitchKind = "client" | "job";
+export type PitchKind = "client" | "job" | "support";
 
 const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -39,7 +39,39 @@ function plainly(f: Finding): { line: string; short: string } {
   }
 }
 
+// The plain barriers people meet on many sites. It never points at the reader's own site.
+const BARRIER: Record<string, string> = { names: "unlabelled buttons", labels: "form fields without clear instructions", alt: "images without proper alternative text" };
+
+const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+
+// A warm, formal offer of help: the barriers people face, what you do, one small task, your portfolio.
+// No sales lines, no budget, and nothing about what is wrong or unfinished on their site.
+export function supportEmail(company: string, findings: Finding[], me: Person, contactName = ""): { subject: string; body: string } {
+  const hello = contactName ? `Dear ${contactName.split(/\s+/)[0]},` : "Dear Team,";
+  const seen = findings.map((f) => BARRIER[f.id]).filter(Boolean);
+  const barriers = [...new Set([...seen, ...Object.values(BARRIER)])].slice(0, 3);
+  const build = me.builds?.length ? `build responsive designs${me.figma ? " from Figma" : ""} in ${list(me.builds)}` : "";
+  const what = me.a11y
+    ? `Improving web accessibility is my main focus. I audit websites using screen readers and keyboard navigation, resolve accessibility issues in code${build ? `, and ${build}` : ""}.`
+    : `I ${build || "build and improve websites"}, and I fix problems in the code.`;
+  const body = [
+    hello,
+    "",
+    `Many people with disabilities face barriers on the web, such as ${list(barriers)} for screen reader users.`,
+    "",
+    what,
+    "",
+    `I would love to support ${company}'s work. If you have a small website task available, I would welcome the opportunity to complete it and demonstrate the value I can bring to your team. I consistently deliver high-quality work on time.`,
+    "",
+    ...(me.portfolio ? [`You can view my portfolio here: ${me.portfolio}`, ""] : []),
+    "Best regards,",
+    me.name,
+  ];
+  return { subject: `Supporting ${company}'s work on accessibility`, body: body.join("\n") };
+}
+
 export function pitch(company: string, site: string, findings: Finding[], me: Person, contactName = "", kind: PitchKind = "client"): { subject: string; body: string } {
+  if (kind === "support") return supportEmail(company, findings, me, contactName);
   const host = site.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
   const [top, ...rest] = findings;
   const { line, short } = plainly(top);

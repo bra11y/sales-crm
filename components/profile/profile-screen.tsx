@@ -10,13 +10,14 @@ import { SOURCES } from "@/lib/jobs/sources";
 export default async function ProfileScreen({ view }: { view: "profile" | "settings" }) {
   const profile = await loadProfile();
   const supabase = await createSupabaseServerClient();
-  const [{ data: mail }, { data: ext }, { data: cv }] = profile
+  const [{ data: mail }, { data: ext }, { data: cv }, { data: inboxes }] = profile
     ? await Promise.all([
         supabase.from("mail_accounts").select("email, test_sent_at").eq("user_id", profile.userId).maybeSingle(),
         supabase.from("extension_tokens").select("created_at, last_used_at").eq("user_id", profile.userId).maybeSingle(),
         supabase.from("documents").select("title").eq("user_id", profile.userId).eq("kind", "cv").eq("mime", "application/pdf").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        supabase.from("alert_inboxes").select("id, email, last_checked_at, last_found, last_error").eq("user_id", profile.userId).order("connected_at"),
       ])
-    : [{ data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
   const sources = Object.entries(SOURCES).map(([id, s]) => ({ id, name: s.name }));
 
   return (
@@ -29,6 +30,7 @@ export default async function ProfileScreen({ view }: { view: "profile" | "setti
             updatedAt={profile.updatedAt}
             sources={sources}
             mail={mail ?? null}
+            inboxes={inboxes ?? []}
             extension={ext ?? null}
             defaultCv={cv?.title ?? null}
             aiProvider={aiProvider()}

@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readJobAlerts } from "@/lib/apply/outbox";
+import { readAlertInboxes } from "@/lib/mail/alert-inboxes";
 import { type JobProfile, loadProfile } from "./profile.ts";
 import { dueSources, fetchSources, nextDue, toRow, toRows } from "./run.ts";
 import { inYourFields, scoreJob } from "./fit.ts";
@@ -38,7 +39,9 @@ export async function searchJobs(admin: SupabaseClient, userId: string, trigger:
     alertError = 1;
     return null;
   });
-  const rows = toRows([...result.posts, ...(alerts?.posts ?? [])], profile.facts, profile.preferences, userId, now);
+  // Extra inboxes you connected in Settings: their job-alert emails join the list too.
+  const extra = await readAlertInboxes(admin, userId).catch(() => []);
+  const rows = toRows([...result.posts, ...(alerts?.posts ?? []), ...extra], profile.facts, profile.preferences, userId, now);
 
   const { data: existing } = await admin
     .from("job_posts")
@@ -81,7 +84,7 @@ export async function searchJobs(admin: SupabaseClient, userId: string, trigger:
     added,
     skipped,
     errors: result.errors.length + alertError,
-    fromEmail: alerts ? alerts.posts.length : null,
+    fromEmail: alerts || extra.length ? (alerts?.posts.length ?? 0) + extra.length : null,
     asked: due.length,
     nextAt: nextDue(profile.preferences, sourceState, trigger)?.toISOString() ?? null,
   };

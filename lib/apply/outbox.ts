@@ -21,7 +21,7 @@ import { cvPdf } from "@/lib/pdf/cv";
 import { classifyMail, companyDomains, EVENT_TITLE, isJobSender, matchJob, nextStatus, type Status, type TrackedJob } from "./track";
 import { aiProviders, type Why, writeWhy } from "./ai";
 import { type Humanized, humanizeLetter } from "./humanize";
-import { attachmentName, cleanRole, draftApplication, findReadCheck, followUps, generalCvName, type ReadCheck, unnamed, withEmail } from "./compose";
+import { attachmentName, cleanRole, countShapes, draftApplication, nextShape, findReadCheck, followUps, generalCvName, type ReadCheck, unnamed, withEmail } from "./compose";
 export { generalCvName };
 
 type Db = SupabaseClient;
@@ -41,7 +41,7 @@ type JobRow = {
   status: string;
   contact_email: string | null;
   contact_source: string | null;
-  draft: (Why & { at: string; letter?: Humanized & { from: string } }) | null;
+  draft: (Why & { at: string; shape?: string; letter?: Humanized & { from: string } }) | null;
   company_info: CompanyInfo | null;
 };
 type OutRow = {
@@ -167,14 +167,16 @@ export async function prepare(db: Db, userId: string, jobId: string, opts: { oid
     contact ? Promise.resolve(null) : opts.site === "cached" ? Promise.resolve(freshHiring(job)) : hiringLookup(db, job),
   ]);
   if (!contact && site?.found) contact = { email: site.found.email, sentence: hiringNote(site.found) };
-  if (!job.draft?.why || opts.fresh) await db.from("job_posts").update({ draft: { ...why, at: new Date().toISOString() } }).eq("id", job.id);
+  // The letter format is picked once per job, so the letter you read is the one that is sent.
+  const shape = job.draft?.shape ?? (await pickShape(db, userId, job, facts));
+  if (!job.draft?.why || opts.fresh || !job.draft?.shape) await db.from("job_posts").update({ draft: { ...why, shape, at: new Date().toISOString() } }).eq("id", job.id);
   if (contact && contact.email !== job.contact_email) await db.from("job_posts").update({ contact_email: contact.email, contact_source: contact.sentence }).eq("id", job.id);
-  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, why.why, why.manager);
+  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, why.why, why.manager, { shape });
   const from = createHash("sha256").update(`${d.body}|${profile.preferences.voice}`).digest("hex").slice(0, 16);
   const cached = job.draft?.letter?.from === from && !opts.fresh ? job.draft.letter : null;
   const letter: Humanized =
     cached ?? (d.problems.length ? { body: d.body, source: "rules", note: "The letter has a gap to fill first." } : await humanizeLetter(d.body, profile.preferences.voice, profile.preferences.ai === "off" ? [] : aiProviders(process.env, opts.oidc)));
-  if (!cached && letter.source === "ai") await db.from("job_posts").update({ draft: { ...why, at: new Date().toISOString(), letter: { ...letter, from } } }).eq("id", job.id);
+  if (!cached && letter.source === "ai") await db.from("job_posts").update({ draft: { ...why, shape, at: new Date().toISOString(), letter: { ...letter, from } } }).eq("id", job.id);
   const zone = guessZone(job.location);
   const now = new Date();
   const { data: out } = await db.from("applications_outbox").select("status, sent_at").eq("job_id", job.id).eq("kind", "application").in("status", ["queued", "sent"]).maybeSingle();
@@ -266,7 +268,7 @@ export async function cvFor(db: Db, userId: string, jobId: string): Promise<{ na
   if (!job || !profile) return null;
   const { data: account } = await db.from("mail_accounts").select("email").eq("user_id", userId).maybeSingle();
   const facts = withEmail(profile.facts, account?.email);
-  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, job.draft?.why ?? "", job.draft?.manager ?? "");
+  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, job.draft?.why ?? "", job.draft?.manager ?? "", { shape: job.draft?.shape });
   return { name: attachmentName(facts, job.company), pdf: await cvPdf(d.cv, `${facts.person.name} CV`) };
 }
 
@@ -339,7 +341,7 @@ export async function markApplied(db: Db, userId: string, jobId: string, proof: 
   const job = await loadJob(db, userId, jobId);
   const profile = await loadProfile(db, userId);
   if (!job || !profile) return { ok: false, error: "That job was not found." };
-  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, profile.facts, job.draft?.why ?? "", job.draft?.manager ?? "");
+  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, profile.facts, job.draft?.why ?? "", job.draft?.manager ?? "", { shape: job.draft?.shape });
   await recordInCrm(db, userId, job, profile.facts, { cv: d.cv, cover: d.cover }, job.draft?.manager ?? "", proof);
   return { ok: true };
 }
@@ -399,7 +401,7 @@ async function afterSent(db: Db, userId: string, row: OutRow) {
   const profile = await loadProfile(db, userId);
   if (!job || !profile) return;
   const manager = job.draft?.manager ?? "";
-  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, profile.facts, job.draft?.why ?? "", manager);
+  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, profile.facts, job.draft?.why ?? "", manager, { shape: job.draft?.shape });
   await recordInCrm(db, userId, job, profile.facts, { cv: row.cv_markdown ?? d.cv, cover: d.cover }, manager, {
     via: "email",
     kind: "sent_email",
@@ -483,7 +485,7 @@ export async function applyByEmail(
   const job = (await loadJob(db, userId, jobId))!;
   const profile = (await loadProfile(db, userId))!;
   const facts = withEmail(profile.facts, login.email);
-  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, p.why.why, p.why.manager);
+  const d = draftApplication({ title: job.title, company: job.company, description: job.description, track: job.track }, facts, p.why.why, p.why.manager, { shape: job.draft?.shape });
   const now = new Date();
   const zone = guessZone(job.location);
   // Auto-apply holds each email first, so you can cancel it in the Outbox.
@@ -683,4 +685,15 @@ export async function sendDigest(db: Db, userId: string, now: Date): Promise<{ s
     await db.from("alert_digests").delete().eq("user_id", userId).eq("day", day);
     return { sent: false, items: d.count, error: "Gmail refused the morning email." };
   }
+}
+
+// ---------- which letter format gets replies ----------
+
+export async function shapeCounts(db: Db, userId: string) {
+  const { data } = await db.from("job_posts").select("status, draft").eq("user_id", userId).not("applied_at", "is", null).limit(2000);
+  return countShapes(((data ?? []) as { status: string; draft: { shape?: string } | null }[]).map((r) => ({ status: r.status, shape: r.draft?.shape ?? null })));
+}
+
+async function pickShape(db: Db, userId: string, job: JobRow, facts: Facts) {
+  return nextShape({ title: job.title, company: job.company, description: job.description }, facts, await shapeCounts(db, userId));
 }

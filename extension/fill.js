@@ -154,6 +154,7 @@
       filled: [],
       check: [],
       needs: [],
+      open: [],
       resume: false,
       frame: location.host,
     };
@@ -189,6 +190,7 @@
       const before = report.filled.length;
       report.check = [];
       report.needs = [];
+      report.open = [];
       for (const el of document.querySelectorAll("input, textarea, select")) {
         if (el.dataset.salesCrm === "filled" || !usable(el)) continue;
         const type = (el.type || "").toLowerCase();
@@ -252,6 +254,7 @@
         }
         const missing = M.missingAnswer(label, kit) || M.missingAnswer(both, kit);
         if (missing) report.needs.push(missing.question);
+        else if (M.isOpenQuestion && M.isOpenQuestion(label)) report.open.push({ q: label.slice(0, 300), long: el instanceof HTMLTextAreaElement });
         else if (el.required || el.getAttribute("aria-required") === "true")
           report.check.push(label.slice(0, 100));
       }
@@ -261,6 +264,21 @@
     report.check = [...new Set([...unpicked, ...report.check])];
     report.needs = [...new Set(report.needs)];
     return report;
+  };
+
+  // Puts answers the CRM wrote into the boxes whose label asked that question.
+  window.__salesCrmAnswer = function (answers) {
+    const done = [];
+    for (const el of document.querySelectorAll("input, textarea")) {
+      if (el.dataset.salesCrm === "filled" || !usable(el) || (el.value && el.value.trim())) continue;
+      const label = labelOf(el).slice(0, 300);
+      const hit = (answers || []).find((a) => a.q === label);
+      if (!hit) continue;
+      setValue(el, hit.a);
+      mark(el);
+      done.push(label.slice(0, 80));
+    }
+    return done;
   };
 
   // ---------- following the funnel ----------

@@ -160,6 +160,23 @@ async function step(tabId, { force = false } = {}) {
     const general = run.jobId === GENERAL ? ` This page is not one of your CRM jobs, so it used your general CV${cv ? ` (${cv.name})` : ""} and wrote no cover letter.` : "";
     const reports = runs.map((r) => r.result).filter(Boolean);
     const filled = reports.flatMap((r) => r.filled.map((f) => f.label));
+    // Questions with no saved answer: the CRM writes answers from your Profile and the post.
+    const open = [...new Map(reports.flatMap((r) => r.open || []).map((x) => [x.q, x])).values()];
+    let written = [];
+    if (open.length) {
+      await panel(tabId, { job: run.job, step: "finding", message: `Writing answers for ${open.length} ${open.length === 1 ? "question" : "questions"} from your Profile…` });
+      try {
+        const { answers } = await (await api("/api/ext/answers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ job: run.jobId === GENERAL ? "" : run.jobId, questions: open }) })).json();
+        if (answers && answers.length) {
+          const put = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: (a) => (window.__salesCrmAnswer ? window.__salesCrmAnswer(a) : []), args: [answers] });
+          written = [...new Set(put.flatMap((r) => r.result || []))];
+          filled.push(...written);
+        }
+      } catch {
+        written = [];
+      }
+    }
+    const unanswered = open.map((x) => x.q.slice(0, 100)).filter((q) => !written.some((w) => q.startsWith(w)));
     const resume = reports.some((r) => r.resume);
     run = { ...run, filled: run.filled + filled.length, cvSent: run.cvSent || resume };
     await setRun(tabId, run);
@@ -167,10 +184,10 @@ async function step(tabId, { force = false } = {}) {
       job: run.job,
       step: "filled",
       message: filled.length
-        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue). Check them, then press Submit or Next yourself.${general}${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
+        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue).${written.length ? ` ${written.length} ${written.length === 1 ? "answer was" : "answers were"} written from your Profile: read ${written.length === 1 ? "it" : "them"} first.` : ""} Check them, then press Submit or Next yourself.${general}${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
         : "This page is already filled. Check it, then press Submit or Next.",
       filled,
-      check: [...new Set(reports.flatMap((r) => r.check))],
+      check: [...new Set([...reports.flatMap((r) => r.check), ...unanswered])],
       needs: [...new Set(reports.flatMap((r) => r.needs))],
     });
   }
