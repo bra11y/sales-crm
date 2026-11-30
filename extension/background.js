@@ -176,6 +176,7 @@ async function step(tabId, { force = false } = {}) {
         written = [];
       }
     }
+    const noAi = reports.some((r) => r.noAi);
     const unanswered = open.map((x) => x.q.slice(0, 100)).filter((q) => !written.some((w) => q.startsWith(w)));
     const resume = reports.some((r) => r.resume);
     run = { ...run, filled: run.filled + filled.length, cvSent: run.cvSent || resume };
@@ -184,7 +185,7 @@ async function step(tabId, { force = false } = {}) {
       job: run.job,
       step: "filled",
       message: filled.length
-        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue).${written.length ? ` ${written.length} ${written.length === 1 ? "answer was" : "answers were"} written from your Profile: read ${written.length === 1 ? "it" : "them"} first.` : ""} Check them, then press Submit or Next yourself.${general}${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
+        ? `Filled ${filled.length} ${filled.length === 1 ? "box" : "boxes"} (outlined in blue).${written.length ? ` ${written.length} ${written.length === 1 ? "answer was" : "answers were"} written from your Profile: read ${written.length === 1 ? "it" : "them"} first.` : ""}${noAi ? " This form says AI-written answers disqualify you, so no answers were written. Write those in your own words." : ""} Check them, then press Submit or Next yourself.${general}${!run.cvSent && !cv ? " Attach your CV by hand: it could not be fetched." : ""}`
         : "This page is already filled. Check it, then press Submit or Next.",
       filled,
       check: [...new Set([...reports.flatMap((r) => r.check), ...unanswered])],

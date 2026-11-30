@@ -3,6 +3,7 @@ import { sendDigest, tick } from "@/lib/apply/outbox";
 import { searchJobs } from "@/lib/jobs/search";
 import { searchConferences } from "@/lib/conferences/search";
 import { searchGrants } from "@/lib/grants/search";
+import { findLeads } from "@/lib/leads/find";
 import { searchScholarships } from "@/lib/scholarships/search";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { aiProviders } from "@/lib/apply/ai";
@@ -40,11 +41,14 @@ export async function GET(request: Request) {
       const s = await searchScholarships(admin, user_id, "schedule").catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
       const g = await searchGrants(admin, user_id).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
       const c = await searchConferences(admin, user_id).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      // Companies for audit outreach, for people who turned the finder on.
+      const l = await findLeads(admin, user_id, new Date(), Date.now() + 80_000).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
       return {
         jobs: r.ok ? { added: r.added, kept: r.kept, errors: r.errors } : { error: r.error },
         scholarships: s.ok ? { added: s.added, errors: s.errors } : { error: s.error },
         grants: g.ok ? { added: g.added, errors: g.errors } : { error: g.error },
         conferences: c.ok ? { added: c.added, errors: c.errors } : { error: c.error },
+        leads: l.ok ? { queued: l.queued, checked: l.checked, error: l.error } : { error: l.error },
       };
     }),
   );

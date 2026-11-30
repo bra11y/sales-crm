@@ -155,6 +155,7 @@
       check: [],
       needs: [],
       open: [],
+      noAi: Boolean(M && M.bansAi && M.bansAi(document.body ? document.body.innerText : "")),
       resume: false,
       frame: location.host,
     };
@@ -254,7 +255,8 @@
         }
         const missing = M.missingAnswer(label, kit) || M.missingAnswer(both, kit);
         if (missing) report.needs.push(missing.question);
-        else if (M.isOpenQuestion && M.isOpenQuestion(label)) report.open.push({ q: label.slice(0, 300), long: el instanceof HTMLTextAreaElement });
+        else if (!report.noAi && M.isOpenQuestion && M.isOpenQuestion(label)) report.open.push({ q: label.slice(0, 300), long: el instanceof HTMLTextAreaElement });
+        else if (report.noAi && M.isOpenQuestion && M.isOpenQuestion(label)) report.check.push(`${label.slice(0, 100)} (write this in your own words: the form bans AI)`);
         else if (el.required || el.getAttribute("aria-required") === "true")
           report.check.push(label.slice(0, 100));
       }

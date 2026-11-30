@@ -6,6 +6,8 @@ import { auditHtml, type Finding } from "@/lib/audit/check";
 import { fetchPage, siteUrl } from "@/lib/audit/fetch";
 import { pitch, type PitchKind } from "@/lib/audit/pitch";
 import { loadGigs } from "@/lib/gigs/load";
+import { findLeads } from "@/lib/leads/find";
+import { cleanPreferences } from "@/lib/jobs/preferences";
 import { gigReply } from "@/lib/gigs/reply";
 import { currentUserId, loadProfile } from "@/lib/jobs/profile";
 import { saveDraft } from "@/lib/mail/gmail";
@@ -148,4 +150,29 @@ export async function setGigStatus(gig: { id: string; url: string; title: string
 function builds(text: string) {
   const all: [RegExp, string][] = [[/wordpress/i, "WordPress"], [/shopify/i, "Shopify"], [/react|next\.?js|custom/i, "custom builds"]];
   return { figma: /figma/i.test(text), builds: all.filter(([re]) => re.test(text)).map(([, name]) => name) };
+}
+
+// Turns the company finder on or off and sets its city and daily number.
+export async function saveLeadFinder(input: { on: boolean; city: string; perDay: number }): Promise<Result> {
+  const supabase = await createSupabaseServerClient();
+  const userId = await currentUserId();
+  const profile = await loadProfile();
+  if (!userId || !profile) return { ok: false, error: "Sign in again." };
+  const preferences = cleanPreferences({ ...profile.preferences, leads: input });
+  const { error } = await supabase.from("job_profiles").update({ preferences }).eq("user_id", userId);
+  if (error) return { ok: false, error: "That was not saved. Try again." };
+  revalidatePath("/freelance");
+  return { ok: true, note: preferences.leads.on ? `Saved. ${preferences.leads.perDay} companies a day${preferences.leads.city ? `, including businesses in ${preferences.leads.city}` : ""}.` : "Saved. The finder is off." };
+}
+
+// Runs the finder now instead of waiting for the morning: queues companies and checks a few.
+export async function findLeadsNow(): Promise<Result> {
+  const userId = await currentUserId();
+  const admin = createSupabaseAdminClient();
+  if (!userId || !admin) return { ok: false, error: "Sign in again." };
+  const r = await findLeads(admin, userId, new Date(), Date.now() + 110_000);
+  if (!r.ok) return r;
+  revalidatePath("/freelance");
+  if (!r.queued && !r.checked) return { ok: true, note: r.error ? `Nothing new yet. ${r.error} It tries again tomorrow.` : "Turn the finder on first, then try again." };
+  return { ok: true, note: `Found ${r.queued} new ${r.queued === 1 ? "company" : "companies"} and checked ${r.checked}.${r.error ? ` ${r.error} Businesses in your city are tried again tomorrow.` : ""} The rest are checked each morning.` };
 }

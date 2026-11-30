@@ -2,7 +2,7 @@
 
 import { type FormEvent, useId, useState, useTransition } from "react";
 import Button from "@/components/_ui/button";
-import { checkSite, draftOutreach, removeProspect, setProspectStatus } from "@/app/(crm)/freelance/actions";
+import { checkSite, draftOutreach, findLeadsNow, removeProspect, saveLeadFinder, setProspectStatus } from "@/app/(crm)/freelance/actions";
 import type { Finding } from "@/lib/audit/check";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,13 @@ export type Prospect = {
   findings: Finding[];
   status: string;
   checked_at: string | null;
+  source?: string | null;
+  phone?: string | null;
+  platform?: string | null;
+  kind?: string | null;
+  note?: string | null;
 };
+export type Finder = { on: boolean; city: string; perDay: number; defaultCity: string; queued: number };
 export type Suggestion = { company: string; website: string };
 
 const FIELD = "w-full rounded-xl border border-line-strong bg-secondary px-3 h-11 text-[15px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring";
@@ -29,7 +35,7 @@ const STAGES: [string, string][] = [
   ["not_now", "Not now"],
 ];
 
-export default function AuditOutreach({ prospects, suggestions }: { prospects: Prospect[]; suggestions: Suggestion[] }) {
+export default function AuditOutreach({ prospects, suggestions, finder }: { prospects: Prospect[]; suggestions: Suggestion[]; finder: Finder }) {
   const id = useId();
   const [company, setCompany] = useState("");
   const [url, setUrl] = useState("");
@@ -65,6 +71,7 @@ export default function AuditOutreach({ prospects, suggestions }: { prospects: P
 
   return (
     <div className="flex flex-col gap-8">
+      <FinderBox finder={finder} />
       <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 rounded-2xl bg-white/[0.04] p-5">
         <h2 id={`${id}-h`} className="text-[20px] font-semibold tracking-[-0.015em]">
           Check a company&rsquo;s website
@@ -149,10 +156,10 @@ export default function AuditOutreach({ prospects, suggestions }: { prospects: P
 
       <section aria-labelledby={`${id}-list`} className="flex flex-col gap-3">
         <h2 id={`${id}-list`} className="px-1 text-[20px] font-semibold tracking-[-0.015em]">
-          Companies you checked <span className="text-soft font-normal tabular-nums">{prospects.length}</span>
+          Companies to contact <span className="text-soft font-normal tabular-nums">{prospects.length}</span>
         </h2>
         {prospects.length === 0 ? (
-          <p className="text-soft rounded-2xl bg-white/[0.04] p-5">None yet. Check a site above.</p>
+          <p className="text-soft rounded-2xl bg-white/[0.04] p-5">None yet. Turn on the finder above, or check a site yourself.</p>
         ) : (
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {prospects.map((p) => (
@@ -196,11 +203,36 @@ function Card({ p }: { p: Prospect }) {
             {p.url.replace(/^https:\/\/(www\.)?/, "")}
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
+          {(p.note || p.platform) && (
+            <p className="text-soft text-[14px]">
+              {p.note}
+              {p.note && p.platform ? " · " : ""}
+              {p.platform && <>Built on {p.platform}</>}
+            </p>
+          )}
         </div>
         <p className={cn("rounded-md px-2 py-1 text-[13px] font-semibold tabular-nums", (p.score ?? 100) < 60 ? "bg-(--tag-amber-bg) text-(--tag-amber-text)" : "text-soft bg-white/[0.06]")}>
           {p.score ?? "–"} of 100
         </p>
       </div>
+      {(p.phone || p.contact_email) && (
+        <ul aria-label={`Ways to reach ${p.company}`} className="flex flex-wrap gap-2 text-[14px]">
+          {p.phone && (
+            <li>
+              <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="border-line-strong focus-visible:ring-ring inline-flex min-h-11 items-center rounded-xl border px-3 outline-none hover:bg-white/[0.06] focus-visible:ring-2">
+                Call {p.phone}
+              </a>
+            </li>
+          )}
+          {p.contact_email && (
+            <li>
+              <a href={`mailto:${p.contact_email}`} className="border-line-strong focus-visible:ring-ring inline-flex min-h-11 items-center rounded-xl border px-3 break-all outline-none hover:bg-white/[0.06] focus-visible:ring-2">
+                Email {p.contact_email}
+              </a>
+            </li>
+          )}
+        </ul>
+      )}
       {p.findings.length ? (
         <ul aria-label={`Problems found on ${p.company}`} className="flex list-disc flex-col gap-1 pl-5 text-[14px]">
           {p.findings.slice(0, 5).map((f) => (
@@ -277,5 +309,103 @@ function Card({ p }: { p: Prospect }) {
         </div>
       )}
     </li>
+  );
+}
+
+// The company finder: on or off, which city's businesses, and how many to check a day.
+function FinderBox({ finder }: { finder: Finder }) {
+  const id = useId();
+  const [on, setOn] = useState(finder.on);
+  const [city, setCity] = useState(finder.city || finder.defaultCity);
+  const [perDay, setPerDay] = useState(String(finder.perDay));
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [pending, start] = useTransition();
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    start(async () => {
+      setErr("");
+      setMsg("Saving…");
+      const r = await saveLeadFinder({ on, city, perDay: Number(perDay) });
+      if (!r.ok) {
+        setMsg("");
+        return setErr(r.error);
+      }
+      setMsg(r.note ?? "Saved.");
+    });
+  }
+
+  function now() {
+    if (pending) return;
+    start(async () => {
+      setErr("");
+      setMsg("Finding companies and checking their sites. This can take up to 2 minutes…");
+      const r = await findLeadsNow();
+      if (!r.ok) {
+        setMsg("");
+        return setErr(r.error);
+      }
+      setMsg(r.note ?? "Done.");
+    });
+  }
+
+  return (
+    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 rounded-2xl bg-white/[0.04] p-5">
+      <h2 id={`${id}-h`} className="text-[20px] font-semibold tracking-[-0.015em]">
+        Find companies for me
+      </h2>
+      <p className="text-soft leading-normal">
+        Each morning the app finds companies and checks their home pages for accessibility problems. It looks at companies in your job list that hire for web work, and at businesses with a website in your city. The worst sites with a phone number or email come first. Shopify and WordPress sites are labelled.
+      </p>
+      <form onSubmit={save} aria-busy={pending} className="flex flex-col gap-4">
+        <label className="flex min-h-11 items-center gap-2 text-[15px]">
+          <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className="accent-primary size-5" />
+          Find companies each morning
+        </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-city`} className="text-[15px] font-medium">
+              City for local businesses
+            </label>
+            <input id={`${id}-city`} value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" aria-describedby={`${id}-city-hint`} className={FIELD} />
+            <p id={`${id}-city-hint`} className="text-soft text-[13px]">
+              Like Abuja or Lagos. Leave it empty for job-list companies only.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-n`} className="text-[15px] font-medium">
+              Companies to check each day
+            </label>
+            <select id={`${id}-n`} value={perDay} onChange={(e) => setPerDay(e.target.value)} className={cn(FIELD, "cursor-pointer")}>
+              {["10", "20", "50"].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" size="md" aria-disabled={pending} className="h-11 rounded-xl px-5">
+            Save
+          </Button>
+          <Button type="button" variant="secondary" size="md" aria-disabled={pending || !finder.on} onClick={now} className="h-11 rounded-xl px-5">
+            Find some now
+          </Button>
+        </div>
+        {!finder.on && <p className="text-soft text-[14px]">Turn it on and press Save, then &ldquo;Find some now&rdquo; works.</p>}
+        {finder.queued > 0 && <p className="text-soft text-[14px] tabular-nums">{finder.queued} companies found and waiting to be checked.</p>}
+        <p role="status" aria-live="polite" className="text-soft empty:hidden">
+          {msg}
+        </p>
+        {err && (
+          <p role="alert" className="text-danger">
+            {err}
+          </p>
+        )}
+      </form>
+    </section>
   );
 }

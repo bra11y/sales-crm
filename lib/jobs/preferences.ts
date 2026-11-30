@@ -35,6 +35,9 @@ export type Preferences = {
   voice: string;
   // A morning email to your own Gmail listing what needs you: jobs, conferences and deadlines.
   digest: boolean;
+  // Finds companies for audit outreach: job-list companies hiring for web work, and
+  // businesses with a website in your city. perDay is how many are checked each day.
+  leads: { on: boolean; city: string; perDay: number };
   // Learned from the jobs you applied to, saved or dismissed. Worked out at each search, never stored.
   taste?: Record<string, number>;
 };
@@ -107,6 +110,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   titles: [],
   voice: "",
   digest: true,
+  leads: { on: false, city: "", perDay: 20 },
 };
 
 // Someone new starts with no search words or company lists of their own yet: the owner's tech
@@ -178,5 +182,10 @@ export function cleanPreferences(input: unknown): Preferences {
     })(),
     voice: String(p.voice ?? "").replace(/\r/g, "").trim().slice(0, 1500),
     digest: p.digest === undefined ? true : Boolean(p.digest),
+    leads: (() => {
+      const l = (p.leads ?? {}) as { on?: unknown; city?: unknown; perDay?: unknown };
+      const n = Number(l.perDay);
+      return { on: l.on === true, city: String(l.city ?? "").replace(/[^\p{L}\p{N} .,'-]/gu, "").trim().slice(0, 80), perDay: Number.isFinite(n) ? Math.min(50, Math.max(5, Math.round(n))) : 20 };
+    })(),
   };
 }

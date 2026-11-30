@@ -60,3 +60,9 @@ test("letter formats rotate to the one with the fewest sends, and replies are co
   const shape = nextShape({ title: "Frontend Developer", company: "Acme", description: "React" }, facts, counts);
   assert.equal(shape, "short");
 });
+
+test("forms that ban AI answers are spotted, so no answer is written for you", () => {
+  assert.ok(M.bansAi("During this application process I agree to use only my own words. I understand that plagiarism, the use of AI or other generated content will disqualify my application."));
+  assert.ok(M.bansAi("Applications written with ChatGPT will not be accepted."));
+  assert.ok(!M.bansAi("We build AI products for doctors. Tell us why you want to join."));
+});
