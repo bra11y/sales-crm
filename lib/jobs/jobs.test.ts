@@ -442,3 +442,12 @@ test("two different jobs with the same board ID are saved once, so the save is n
   const rows = toRows([post({ externalId: "7", title: "Frontend Developer" }), post({ externalId: "7", title: "React Engineer", company: "Other Co" })], facts, DEFAULT_PREFERENCES, "u1", now);
   assert.equal(rows.filter((r) => r.source === "remotive" && r.external_id === "7").length, 1);
 });
+
+test("an email Cloudflare hides on the job site is read back", async () => {
+  const { htmlToText, cfEmail } = await import("./text.ts");
+  assert.equal(cfEmail("a8c0dae8c6cddbdcdbc9c6ccc6c9c1c4db86cbc7c5"), "hr@nestsandnails.com");
+  const html = 'send CV to: <a href="/cdn-cgi/l/email-protection#dfb7ad9fb1baacabacbeb1bbb1beb6b3acf1bcb0b2"><span class="__cf_email__" data-cfemail="a8c0dae8c6cddbdcdbc9c6ccc6c9c1c4db86cbc7c5">[email&#160;protected]</span></a> today';
+  assert.equal(htmlToText(html), "send CV to: hr@nestsandnails.com today");
+  assert.equal(htmlToText(html.replace(/</g, "&lt;").replace(/>/g, "&gt;")), "send CV to: hr@nestsandnails.com today");
+  assert.equal(cfEmail("zz"), null);
+});

@@ -100,15 +100,29 @@ export async function deleteBook(id: string): Promise<Result> {
   return { ok: true };
 }
 
-// Opens your own book file for 10 minutes. Only you can make this link.
-export async function openOwnBook(id: string): Promise<Result<{ url: string }>> {
+export async function saveBookNotes(id: string, body: string): Promise<Result<{ noteId: string }>> {
   const s = await session();
   if (!s || !ID.test(id)) return NO_SESSION;
-  const { data: b } = await s.db.from("books").select("path").eq("id", id).eq("user_id", s.userId).maybeSingle();
-  if (!b?.path) return { ok: false, error: "That book has no file." };
-  const { data, error } = await s.db.storage.from("learning").createSignedUrl(b.path, 600);
-  if (error || !data) return { ok: false, error: "The book could not be opened. Try again." };
-  return { ok: true, url: data.signedUrl };
+  const text = String(body ?? "").slice(0, 50_000);
+  const now = new Date().toISOString();
+  const { data: old } = await s.db.from("notes").select("id").eq("user_id", s.userId).eq("book_id", id).maybeSingle();
+  if (old) {
+    const { error } = await s.db.from("notes").update({ body: text, updated_at: now }).eq("id", old.id).eq("user_id", s.userId);
+    if (error) return { ok: false, error: "Your notes could not be saved. Check your connection, then try again." };
+    return { ok: true, noteId: old.id };
+  }
+  const { data: b } = await s.db.from("books").select("id, title, author, url, field").eq("id", id).eq("user_id", s.userId).maybeSingle();
+  if (!b) return { ok: false, error: "That book was not found." };
+  const review = firstReview();
+  const { data: made, error } = await s.db
+    .from("notes")
+    .insert({ user_id: s.userId, kind: "book", title: b.title, author: b.author, source_url: b.url, book_id: b.id, body: text, tags: [b.field], review_step: review.step, review_due: review.due })
+    .select("id")
+    .single();
+  if (error || !made) return { ok: false, error: "Your notes could not be saved. Check your connection, then try again." };
+  revalidatePath("/books");
+  revalidatePath("/notes");
+  return { ok: true, noteId: made.id };
 }
 
 // A summary saved as a note. Your own file: read from its text. A catalogue book: key ideas from

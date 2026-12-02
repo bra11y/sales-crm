@@ -9,9 +9,25 @@ export function decodeEntities(s: string): string {
   });
 }
 
+// Cloudflare hides emails as "[email protected]" with the address in a hex code: the first byte is a key, each next byte XOR the key is a letter.
+export function cfEmail(hex: string): string | null {
+  if (!/^(?:[0-9a-f]{2}){2,}$/i.test(hex)) return null;
+  const key = parseInt(hex.slice(0, 2), 16);
+  let out = "";
+  for (let i = 2; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(out) ? out : null;
+}
+
+export function revealEmails(html: string): string {
+  return html
+    .replace(/<(span|a)\b[^>]*data-cfemail="([0-9a-f]+)"[^>]*>[\s\S]*?<\/\1>/gi, (m, _t: string, hex: string) => cfEmail(hex) ?? m)
+    .replace(/<a\b[^>]*href="[^"]*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)"[^>]*>[\s\S]*?<\/a>/gi, (m, hex: string) => cfEmail(hex) ?? m);
+}
+
 export function htmlToText(html: string): string {
   let s = html;
   for (let i = 0; i < 2 && /&lt;|&gt;/.test(s); i++) s = decodeEntities(s);
+  s = revealEmails(s);
   return decodeEntities(
     s
       .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")

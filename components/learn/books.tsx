@@ -3,7 +3,7 @@
 import { type FormEvent, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/_ui/button";
-import { addOwnBook, deleteBook, openOwnBook, saveCatalogBook, setBookStatus, summariseBook } from "@/app/(crm)/books/actions";
+import { addOwnBook, deleteBook, saveCatalogBook, setBookStatus, summariseBook } from "@/app/(crm)/books/actions";
 import type { ShelfBook } from "@/app/(crm)/books/page";
 import { FIELD, uploadError, uploadPath } from "@/components/learn/add-note";
 import { LINK } from "@/components/workspace/parts";
@@ -119,12 +119,6 @@ export function BookShelf({ books }: { books: ShelfBook[] }) {
     router.push(`/notes/${r.noteId}${r.steps ? "?summarise=1" : ""}`);
   }
 
-  async function open(b: ShelfBook) {
-    const r = await openOwnBook(b.id);
-    if (!r.ok) return setProblem(r.error);
-    window.open(r.url, "_blank", "noopener");
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -157,15 +151,9 @@ export function BookShelf({ books }: { books: ShelfBook[] }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {b.path ? (
-                  b.mime === "application/pdf" ? (
-                    <Button variant="secondary" size="md" className="h-11 rounded-xl px-4" onClick={() => open(b)}>
-                      Open<span className="sr-only"> {b.title}</span>
-                    </Button>
-                  ) : (
-                    <Button variant="secondary" size="md" className="h-11 rounded-xl px-4" href={`/books/${b.id}`}>
-                      Read<span className="sr-only"> {b.title}</span> here
-                    </Button>
-                  )
+                  <Button variant="secondary" size="md" className="h-11 rounded-xl px-4" href={`/books/${b.id}`}>
+                    Read and take notes<span className="sr-only">: {b.title}</span>
+                  </Button>
                 ) : (
                   b.url && (
                     <a href={b.url} target="_blank" rel="noreferrer" className="bg-secondary focus-visible:ring-ring inline-flex h-11 items-center rounded-xl px-4 text-[14px] font-medium outline-none focus-visible:ring-2">
@@ -173,7 +161,7 @@ export function BookShelf({ books }: { books: ShelfBook[] }) {
                     </a>
                   )
                 )}
-                {b.noteId ? (
+                {b.noteId && b.summary ? (
                   <a href={`/notes/${b.noteId}`} className={`${LINK} inline-flex min-h-11 items-center px-1 text-[14px]`}>
                     Open the summary<span className="sr-only"> of {b.title}</span>
                   </a>
@@ -248,7 +236,7 @@ export function UploadBook({ userId, field }: { userId: string; field: Field }) 
     const r = await addOwnBook({ path, title, author: String(d.get("author") ?? ""), mime, size: file.size, field: String(d.get("field") ?? field) });
     if (!r.ok) return fail("file", r.error);
     setBusy(false);
-    setStatus(`${title} saved to your books. Press Summarise on it to get the summary.`);
+    setStatus(`${title} saved to your books. Press Read and take notes to open it here.`);
     form.reset();
     router.refresh();
   }

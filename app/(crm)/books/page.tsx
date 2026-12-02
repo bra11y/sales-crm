@@ -24,6 +24,7 @@ export type ShelfBook = {
   status: "want" | "reading" | "done";
   catalog_key: string | null;
   noteId: string | null;
+  summary: boolean;
 };
 
 async function searchOpenLibrary(words: string, f: Field): Promise<{ books: CatalogBook[]; failed: boolean }> {
@@ -48,13 +49,13 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
   const [profile, books, notes] = await Promise.all([
     userId ? loadProfile(supabase, userId) : null,
     supabase.from("books").select("id, title, author, field, url, cover, access, path, mime, status, catalog_key").order("created_at", { ascending: false }),
-    supabase.from("notes").select("id, book_id").not("book_id", "is", null),
+    supabase.from("notes").select("id, book_id, ai").not("book_id", "is", null),
   ]);
   const yours = fieldsForTracks(Object.keys(profile?.facts.tracks ?? {}), profile?.preferences.titles ?? []);
   const field: Field = FIELDS.includes(sp.field as Field) ? (sp.field as Field) : yours[0];
   const words = (sp.q ?? "").trim().slice(0, 100);
-  const noteFor = new Map((notes.data ?? []).map((n) => [n.book_id as string, n.id as string]));
-  const shelf: ShelfBook[] = (books.data ?? []).map((b) => ({ ...b, noteId: noteFor.get(b.id) ?? null }) as ShelfBook);
+  const noteFor = new Map((notes.data ?? []).map((n) => [n.book_id as string, n]));
+  const shelf: ShelfBook[] = (books.data ?? []).map((b) => ({ ...b, noteId: noteFor.get(b.id)?.id ?? null, summary: Boolean(noteFor.get(b.id)?.ai) }) as ShelfBook);
   const saved = new Set(shelf.map((b) => b.catalog_key).filter(Boolean) as string[]);
   const order = [...yours, ...FIELDS.filter((f) => !yours.includes(f))];
 
