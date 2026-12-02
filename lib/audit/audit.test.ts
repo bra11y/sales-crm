@@ -68,3 +68,17 @@ test("the offer-of-help email names barriers, never their own site's problems, a
   assert.match(plain.body, /^Dear Jo,/);
   assert.doesNotMatch(plain.body, /screen readers and keyboard/);
 });
+
+test("the partner email offers a free fix for what was found and asks for paid testers", () => {
+  const findings = auditHtml('<html lang="en"><body><h1>Hi</h1><button></button><button></button><input></body></html>').findings;
+  const m = pitch("GFD", "https://gfd.org.gh", findings, { name: "Bryan", portfolio: "https://bryanonyen.vercel.app" }, "", "partner");
+  assert.equal(m.subject, "Paid website testing with GFD's members");
+  assert.match(m.body, /^Dear GFD Team,/);
+  assert.match(m.body, /2 buttons a screen reader can't name/);
+  assert.match(m.body, /at no cost/);
+  assert.match(m.body, /Every tester is paid/);
+  assert.doesNotMatch(m.body, /budget|Unconventional|reply "no"/);
+  const none = pitch("A11yNG", "https://a11yng.org", [], { name: "Bryan" }, "Ada Obi", "partner");
+  assert.match(none.body, /^Dear Ada,/);
+  assert.doesNotMatch(none.body, /at no cost/);
+});
