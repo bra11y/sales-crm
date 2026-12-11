@@ -83,15 +83,35 @@ export async function sendMail(login: MailLogin, m: Outgoing): Promise<string> {
   return info.messageId;
 }
 
-function textPart(node: MessageStructureObject | undefined): string | null {
+function findPart(node: MessageStructureObject | undefined, type: string): string | null {
   if (!node) return null;
-  if (node.type === "text/plain" && node.disposition !== "attachment") return node.part ?? "1";
+  if (node.type === type && node.disposition !== "attachment") return node.part ?? "1";
   for (const child of node.childNodes ?? []) {
-    const found = textPart(child);
+    const found = findPart(child, type);
     if (found) return found;
   }
   return null;
 }
+
+// Plain text when the email has it. Many hiring systems send HTML only, so that is the backup.
+function textPart(node: MessageStructureObject | undefined): { part: string; html: boolean } | null {
+  const plainPart = findPart(node, "text/plain");
+  if (plainPart) return { part: plainPart, html: false };
+  const htmlPart = findPart(node, "text/html");
+  return htmlPart ? { part: htmlPart, html: true } : null;
+}
+
+const htmlText = (html: string) =>
+  html
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<a\s[^>]*href="([^"]+)"[^>]*>/gi, " $1 ")
+    .replace(/<\/?(br|p|div|tr|td|li|h\d)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&rsquo;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n");
 
 async function readAll(stream: NodeJS.ReadableStream, max = 20_000): Promise<string> {
   let out = "";
@@ -115,10 +135,10 @@ export async function readInbox(login: MailLogin, lastUid: number | null, wanted
     if (lastUid) range = `${lastUid + 1}:*`;
     else {
       const found = await client.search({ since: new Date(Date.now() - 14 * 86_400_000) }, { uid: true });
-      range = Array.isArray(found) ? found.slice(-300) : [];
+      range = Array.isArray(found) ? found.slice(-2000) : [];
     }
     if (Array.isArray(range) && !range.length) return { lastUid, messages };
-    const picks: { uid: number; m: Incoming; part: string | null }[] = [];
+    const picks: { uid: number; m: Incoming; part: { part: string; html: boolean } | null }[] = [];
     for await (const msg of client.fetch(range, { uid: true, envelope: true, bodyStructure: true, headers: ["in-reply-to", "references", "auto-submitted"] }, { uid: true })) {
       if (lastUid && msg.uid <= lastUid) continue;
       top = Math.max(top ?? 0, msg.uid);
@@ -145,10 +165,15 @@ export async function readInbox(login: MailLogin, lastUid: number | null, wanted
         } as Incoming,
       });
     }
+    // Forty bodies a run. The rest wait for the next run instead of being skipped.
+    if (picks.length > 40) top = picks[40].uid - 1;
     for (const p of picks.slice(0, 40)) {
       if (p.part) {
-        const d = await client.download(String(p.uid), p.part, { uid: true });
-        if ("content" in d && d.content) p.m.text = await readAll(d.content);
+        const d = await client.download(String(p.uid), p.part.part, { uid: true });
+        if ("content" in d && d.content) {
+          const raw = await readAll(d.content, p.part.html ? 200_000 : 20_000);
+          p.m.text = p.part.html ? htmlText(raw).slice(0, 20_000) : raw;
+        }
       }
       messages.push(p.m);
     }

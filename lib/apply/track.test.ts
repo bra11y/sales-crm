@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyMail, companyDomains, isJobSender, matchJob, nextStatus, rootDomain } from "./track.ts";
+import { classifyMail, companyDomains, isJobSender, matchJob, nextStatus, receiptJob, rootDomain } from "./track.ts";
 
 test("emails about an application are read for what they mean", () => {
   assert.equal(classifyMail("Thank you for applying to Acme", "We received your application. If your experience matches, we may be in touch to schedule an interview."), "confirmed");
@@ -37,4 +37,17 @@ test("status only moves forward, and a no can come at any time", () => {
   assert.equal(nextStatus("interview", "rejected"), "rejected");
   assert.equal(nextStatus("offer", "rejected"), "offer");
   assert.equal(nextStatus("rejected", "interview"), "rejected");
+});
+
+test("a job board receipt that names only the role finds the job, or becomes one", () => {
+  const jobs = [
+    { id: "s", title: "Shopify Developer", company: "Bloom Retail", domains: [] },
+    { id: "f", title: "Frontend Engineer", company: "Crown Interactive", domains: [] },
+  ];
+  const indeed = { from: "indeedapply@indeed.com", subject: "Indeed Application: Shopify Developer", text: "Application submitted\nShopify Developer\nBloom Retail - Lagos\nhttps://ng.indeed.com/viewjob?jk=a1dc797c3bfcfd21&from=x" };
+  assert.equal(matchJob(indeed, jobs)?.id, "s");
+  assert.deepEqual(receiptJob(indeed), { title: "Shopify Developer", company: "Bloom Retail", url: "https://ng.indeed.com/viewjob?jk=a1dc797c3bfcfd21" });
+  assert.equal(matchJob({ from: "friend@gmail.com", subject: "Shopify Developer tips", text: "" }, jobs), null);
+  assert.deepEqual(receiptJob({ from: "no-reply@greenhouse-mail.io", subject: "Your application for Product Designer at Acme", text: "" }), { title: "Product Designer", company: "Acme", url: null });
+  assert.equal(receiptJob({ from: "x@lever.co", subject: "Hello", text: "" }), null);
 });

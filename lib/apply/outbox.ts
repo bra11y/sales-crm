@@ -18,7 +18,7 @@ import { autoApply } from "./auto";
 import { buildDigest, gatherDigest } from "@/lib/alerts/digest";
 import { followUpTimes, guessZone, inWindow, nextWindow, sendBudget, zoneTime } from "@/lib/mail/schedule";
 import { cvPdf } from "@/lib/pdf/cv";
-import { classifyMail, companyDomains, EVENT_TITLE, isJobSender, matchJob, nextStatus, type Status, type TrackedJob } from "./track";
+import { classifyMail, companyDomains, EVENT_TITLE, isJobSender, matchJob, nextStatus, receiptJob, type Status, type TrackedJob } from "./track";
 import { aiProviders, type Why, writeWhy } from "./ai";
 import { type Humanized, humanizeLetter } from "./humanize";
 import { attachmentName, cleanRole, countShapes, draftApplication, nextShape, findReadCheck, followUps, generalCvName, type ReadCheck, unnamed, withEmail } from "./compose";
@@ -535,17 +535,13 @@ export async function checkReplies(db: Db, userId: string): Promise<{ found: num
   // Jobs you applied to on a form: their emails come from the company or its hiring system.
   const { data: open } = await db
     .from("job_posts")
-    .select("id, company, apply_url, url, status, company_info")
+    .select("id, title, company, apply_url, url, status, company_info")
     .eq("user_id", userId)
     .in("status", ["applied", "replied", "interview", "no_reply"])
     .gte("applied_at", since)
     .order("applied_at", { ascending: false });
-  const applied = (open ?? []) as { id: string; company: string; apply_url: string; url: string; status: Status; company_info: { links?: { href: string }[] } | null }[];
-  const tracked: TrackedJob[] = applied.map((j) => ({ id: j.id, company: j.company, domains: companyDomains([j.apply_url, j.url, ...(j.company_info?.links ?? []).map((l) => l.href)]) }));
-  if (!rows.length && !tracked.length) {
-    await db.from("mail_accounts").update({ last_checked_at: new Date().toISOString() }).eq("user_id", userId);
-    return { found: 0 };
-  }
+  const applied = (open ?? []) as { id: string; title: string; company: string; apply_url: string; url: string; status: Status; company_info: { links?: { href: string }[] } | null }[];
+  const tracked: TrackedJob[] = applied.map((j) => ({ id: j.id, title: j.title, company: j.company, domains: companyDomains([j.apply_url, j.url, ...(j.company_info?.links ?? []).map((l) => l.href)]) }));
   const sent = rows.map((r) => ({ id: r.id as string, messageId: r.message_id as string, toEmail: r.to_email as string }));
   const domains = new Set(sent.map((s) => s.toEmail.split("@")[1]));
   const addresses = new Set(sent.map((s) => s.toEmail));
@@ -581,11 +577,47 @@ export async function checkReplies(db: Db, userId: string): Promise<{ found: num
         if (!error) await db.from("applications_outbox").update({ status: "cancelled", error: "They replied, so this follow-up was cancelled." }).eq("parent_id", root).eq("status", "queued");
       }
     } else jobId = matchJob(m, tracked)?.id ?? null;
+    // A receipt for a job you applied to outside the CRM puts that job on the board.
+    if (!jobId && kind === "confirmed" && isJobSender(m.from, [])) {
+      jobId = await jobFromReceipt(db, userId, m);
+      if (jobId) tracked.unshift({ id: jobId, title: receiptJob(m)?.title, company: receiptJob(m)?.company ?? "", domains: [] });
+    }
     if (!jobId) continue;
     if (await recordMail(db, userId, jobId, kind, m)) found++;
   }
   await db.from("mail_accounts").update({ last_uid: inbox.lastUid, last_checked_at: new Date().toISOString() }).eq("user_id", userId);
   return { found };
+}
+
+async function jobFromReceipt(db: Db, userId: string, m: { messageId: string; from: string; subject: string; text: string; receivedAt?: string }): Promise<string | null> {
+  const r = receiptJob(m);
+  if (!r) return null;
+  const at = m.receivedAt ?? new Date().toISOString();
+  const jk = r.url?.match(/jk=([a-f0-9]{16})/)?.[1];
+  const key = { source: jk ? "indeed" : "email", external_id: jk ?? m.messageId.replace(/^<|>$/g, "").slice(0, 200) };
+  const { data: had } = await db.from("job_posts").select("id, status").eq("user_id", userId).eq("source", key.source).eq("external_id", key.external_id).maybeSingle();
+  if (had && !["new", "saved", "dismissed"].includes(had.status)) return had.id;
+  const link = r.url ?? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`rfc822msgid:${m.messageId.replace(/^<|>$/g, "")}`)}`;
+  const { data } = await db
+    .from("job_posts")
+    .upsert(
+      {
+        user_id: userId,
+        ...key,
+        title: r.title.slice(0, 200),
+        company: r.company.slice(0, 120),
+        url: link,
+        apply_url: link,
+        status: "applied",
+        status_changed_at: at,
+        applied_at: at,
+        applied_via: "form",
+      },
+      { onConflict: "user_id,source,external_id", ignoreDuplicates: false },
+    )
+    .select("id")
+    .single();
+  return data?.id ?? null;
 }
 
 // One email about a job: added to its history once, and the status moves forward.

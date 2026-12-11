@@ -3,7 +3,7 @@
 
 export type MailKind = "confirmed" | "replied" | "interview" | "offer" | "rejected";
 export type Status = "new" | "saved" | "applied" | "replied" | "interview" | "offer" | "rejected" | "no_reply" | "dismissed";
-export type TrackedJob = { id: string; company: string; domains: string[] };
+export type TrackedJob = { id: string; company: string; domains: string[]; title?: string };
 export type Mail = { from: string; subject: string; text: string };
 
 // Senders that email you on behalf of the company you applied to.
@@ -68,7 +68,31 @@ export function matchJob(m: Mail, jobs: TrackedJob[]): TrackedJob | null {
     return name.length >= 3 && hay.includes(` ${name} `);
   });
   // Two jobs at the same company: the newest one is first in the list.
-  return named[0] ?? null;
+  if (named[0]) return named[0];
+  // Job boards like Indeed name only the role: "Indeed Application: Frontend Engineer".
+  const head = ` ${plain(`${m.subject}\n${m.text.slice(0, 600)}`)} `;
+  const titled = pool.filter((j) => {
+    const t = plain(j.title ?? "");
+    return t.length >= 6 && head.includes(` ${t} `);
+  });
+  return titled.find((j) => hay.includes(` ${plain(j.company)} `)) ?? titled[0] ?? null;
+}
+
+// A receipt for an application made outside the CRM: the role and company it names.
+export function receiptJob(m: Mail): { title: string; company: string; url: string | null } | null {
+  const lines = m.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const jk = m.text.match(/[?&]jk=([a-f0-9]{16})/i)?.[1];
+  const url = jk ? `https://ng.indeed.com/viewjob?jk=${jk}` : null;
+  const indeed = m.subject.match(/^indeed application:\s*(.+)$/i);
+  if (indeed) {
+    const title = indeed[1].trim();
+    const at = lines.findIndex((l) => l.toLowerCase() === title.toLowerCase());
+    const company = at >= 0 ? (lines[at + 1] ?? "").split(/\s+[-–]\s+/)[0] : "";
+    return { title, company: company.length <= 80 ? company : "", url };
+  }
+  const both = `${m.subject}\n${lines.slice(0, 6).join("\n")}`.match(/application (?:for|to) (?:the )?(.{3,80}?) (?:role |position |job )?at ([^.!\n]{2,60})/i);
+  if (both) return { title: both[1].trim(), company: both[2].trim(), url };
+  return null;
 }
 
 // Status only moves forward, except a rejection, which can come at any time.
