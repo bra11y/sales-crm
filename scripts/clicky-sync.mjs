@@ -1,6 +1,11 @@
-// Loads Clicky's work into your private CRM database: node --env-file=.env.local scripts/clicky-sync.mjs [you@example.com]
-// Run it again whenever Clicky makes something new. It only adds and updates; it never deletes.
+// Loads Clicky's work into your private CRM database. Run it again whenever Clicky makes something new.
+// It only adds and updates; it never deletes.
+//   npm run clicky                  live database, accounts listed in CLICKY_EMAILS in .env.local
+//   npm run clicky -- you@x.com     live database, that account
+//   node --env-file=.env.local scripts/clicky-sync.mjs you@x.com    the database in .env.local (local)
 
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
@@ -63,15 +68,13 @@ export function parseCsv(text) {
       if (c === '"' && text[i + 1] === '"') {
         cell += '"';
         i++;
-      }
-      else if (c === '"') quoted = false;
+      } else if (c === '"') quoted = false;
       else cell += c;
     } else if (c === '"') quoted = true;
     else if (c === ",") {
       row.push(cell);
       cell = "";
-    }
-    else if (c === "\n" || c === "\r") {
+    } else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       row.push(cell);
       if (row.some((v) => v !== "")) rows.push(row);
@@ -102,33 +105,69 @@ async function walk(dir, base = "") {
   return out;
 }
 
+function liveKeys() {
+  const ref = readFileSync("supabase/.temp/project-ref", "utf8").trim();
+  const keys = JSON.parse(
+    execFileSync(
+      "supabase",
+      ["projects", "api-keys", "--reveal", "--project-ref", ref, "-o", "json"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ),
+  );
+  const secret = keys.find((k) => k.type === "secret")?.api_key;
+  if (!secret)
+    throw new Error("No secret key found. Run supabase login, then try again.");
+  return { url: `https://${ref}.supabase.co`, key: secret };
+}
+
 async function main() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
+  const args = process.argv.slice(2);
+  const live = args.includes("--live");
+  const { url, key } = live
+    ? liveKeys()
+    : {
+        url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+        key: process.env.SUPABASE_SECRET_KEY,
+      };
   if (!url || !key)
     throw new Error(
-      "Run with --env-file pointing at the CRM's Supabase URL and secret key.",
+      "Run with --live, or with --env-file pointing at the CRM's Supabase URL and secret key.",
     );
   const db = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const email = process.argv[2]?.toLowerCase();
+  const given = args.filter((a) => !a.startsWith("--"));
+  const emails = (
+    given.length ? given : (process.env.CLICKY_EMAILS ?? "").split(",")
+  )
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
   const { data: list, error: usersError } = await db.auth.admin.listUsers({
     perPage: 200,
   });
   if (usersError) throw usersError;
-  const users = email
-    ? list.users.filter((u) => u.email?.toLowerCase() === email)
-    : list.users;
-  if (users.length !== 1)
-    throw new Error(
-      email
-        ? `No account found for ${email}.`
-        : `${users.length} accounts found. Add your email: node --env-file=.env.local scripts/clicky-sync.mjs you@example.com`,
-    );
-  const userId = users[0].id;
+  if (!emails.length) {
+    if (list.users.length !== 1)
+      throw new Error(
+        `${list.users.length} accounts found. Add your email, or set CLICKY_EMAILS=you@example.com in .env.local.`,
+      );
+    emails.push(list.users[0].email.toLowerCase());
+  }
+  console.log(`Syncing to the ${live ? "live" : "local"} database.\n`);
+  for (const email of emails) {
+    const user = list.users.find((u) => u.email?.toLowerCase() === email);
+    if (!user) {
+      console.error(`No account found for ${email}.`);
+      process.exitCode = 1;
+      continue;
+    }
+    console.log(`— ${email}`);
+    await syncUser(db, user.id);
+  }
+}
 
+async function syncUser(db, userId) {
   const work = await readFile(join(ROOT, "WORK.md"), "utf8").catch(() => "");
   const titleOf = (job) =>
     work.match(new RegExp(`· ([^·\\n]+) · ${job}/`))?.[1]?.trim() ??

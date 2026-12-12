@@ -31,10 +31,8 @@ export default function TesterPartners({
     return (
       <p className={`${BOX} text-soft p-5`}>
         No partner list yet. On your Mac, run{" "}
-        <code className="text-foreground">
-          node --env-file=.env.local scripts/clicky-sync.mjs
-        </code>{" "}
-        to load Clicky&rsquo;s work here.
+        <code className="text-foreground">npm run clicky</code> to load
+        Clicky&rsquo;s work here.
       </p>
     );
   return (

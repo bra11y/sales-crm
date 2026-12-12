@@ -68,10 +68,8 @@ export default function AuditKit({ items }: { items: ClickyItem[] }) {
     return (
       <p className={`${BOX} text-soft p-5`}>
         Nothing from Clicky yet. On your Mac, run{" "}
-        <code className="text-foreground">
-          node --env-file=.env.local scripts/clicky-sync.mjs
-        </code>{" "}
-        to load its work here.
+        <code className="text-foreground">npm run clicky</code> to load its work
+        here.
       </p>
     );
   return (

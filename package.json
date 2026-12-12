@@ -13,7 +13,9 @@
     "test": "node --experimental-strip-types --test \"lib/**/*.test.ts\"",
     "test:db": "supabase test db",
     "db:reset": "supabase db reset",
-    "ext:zip": "node scripts/zip-extension.mjs"
+    "ext:zip": "node scripts/zip-extension.mjs",
+    "clicky": "node --env-file-if-exists=.env.local scripts/clicky-sync.mjs --live",
+    "log-applications": "node --env-file-if-exists=.env.local scripts/log-applications.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
