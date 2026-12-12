@@ -56,15 +56,6 @@ export async function loadClicky(
     .in("category", categories)
     .order("made_at", { ascending: false });
   if (error || !data) return [];
-  const paths = data.map((r) => r.path).filter(Boolean) as string[];
-  const signed = paths.length
-    ? ((
-        await supabase.storage
-          .from("clicky")
-          .createSignedUrls(paths, 3600, { download: true })
-      ).data ?? [])
-    : [];
-  const urlOf = new Map(signed.map((s) => [s.path, s.signedUrl]));
   return data.map((r) => ({
     id: r.id,
     job_title: r.job_title,
@@ -74,7 +65,7 @@ export async function loadClicky(
     kind: r.kind,
     html: r.kind === "markdown" && r.body ? (md.parse(r.body) as string) : null,
     rows: r.rows,
-    url: r.path ? (urlOf.get(r.path) ?? null) : null,
+    url: r.path ? `/api/clicky/${r.id}` : null,
     mime: r.mime,
     size_bytes: r.size_bytes,
     made_at: r.made_at,
